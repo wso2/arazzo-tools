@@ -13,8 +13,12 @@
 #
 # Same line of code as #50, so one fix covers both.
 #
-# After the fix: the field should be omitted, sent empty (c=), or rejected with a clear error —
-# whichever is chosen, it must be documented.
+# AFTER THE FIX (verified 2026-12-03): fieldC_null comes back EMPTY, because the field is now sent
+# as `c=` - present, with no value, exactly as a browser submits an empty input.
+#
+# Why empty rather than dropped: leaving the key out of the payload is already how you say "send no
+# field at all", so `c: null` is given the other meaning - the field is there and blank. Every line
+# you write then does something.
 
 arazzo: 1.1.0
 

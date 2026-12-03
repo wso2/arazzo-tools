@@ -12,8 +12,16 @@
 # `05-form-same-as-json.arazzo.yaml` sends the identical payload as JSON and gets it right, which is
 # what pins this to the form branch rather than the payload.
 #
-# After the fix: a documented encoding, or the step fails with an error naming the field. What must
-# not happen is a Go debug string reaching the server.
+# AFTER THE FIX (verified 2026-12-03): the step FAILS before any request is sent, with
+#
+#   error_class: document_invalid
+#   error:       form field "b" holds an object, which a form-encoded body cannot carry
+#                (content type "application/x-www-form-urlencoded"): send the body as JSON, or
+#                write the field as a single value
+#
+# A form body is a flat list of name=value text pairs, so there is no correct way to put an object
+# in one. Rather than guess an encoding the server never agreed to, the runner refuses and says
+# which field is at fault. Send the body as JSON instead (see 05), or flatten the field yourself.
 
 arazzo: 1.1.0
 

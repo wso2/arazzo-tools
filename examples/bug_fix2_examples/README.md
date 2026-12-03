@@ -92,6 +92,18 @@ Press Run and read the three outputs — these are the form fields httpbin parse
 | `fieldB_object` | `{"c": 2}` | `map[c:2]` ❌ Go's map printed as text |
 | `fieldD_array` | `[1, 2]` | `[1 2]` ❌ Go's slice printed as text |
 
+**After the fix** (✅ #50, verified 2026-12-03): the step **fails before sending anything**:
+
+```
+error_class: document_invalid
+error:       form field "b" holds an object, which a form-encoded body cannot carry
+             (content type "application/x-www-form-urlencoded"): send the body as JSON, or
+             write the field as a single value
+```
+
+A form body cannot hold an object, so the runner refuses rather than inventing an encoding the server
+never agreed to. Send it as JSON (example 05) or flatten the field yourself.
+
 ---
 
 ## 04 — a null in a form body (#51)
@@ -105,7 +117,11 @@ Press Run and read the three outputs — these are the form fields httpbin parse
 | `fieldC_null` | `null` | `<nil>` ❌ Go's nil printed as text |
 | `fieldD_zero` | `0` | `0` ✅ |
 
-Same line of code as 03, so **one fix covers both**.
+**After the fix** (✅ #51, verified 2026-12-03): `fieldC_null` comes back **empty** — the field is sent
+as `c=`, present but blank, as a browser submits an empty input. To send no field at all, leave the
+key out of the payload.
+
+Same line of code as 03, so one fix covered both.
 
 ---
 
@@ -179,8 +195,8 @@ open it; if it's dead, #45 is lower priority than its severity suggests.
 | `01` with `a/b` | `urlTheServerSaw` | ✅ fixed — now `.../anything/a%2Fb` |
 | `01` with `../cookies` | status | ✅ fixed — now a 404 instead of a wrong endpoint |
 | `02` | `cookieTheServerSaw` | `abcdef=xyz` |
-| `03` | `fieldB_object` | `map[c:2]` |
-| `04` | `fieldC_null` | `<nil>` |
+| `03` | status | ✅ fixed — fails with `document_invalid`, naming field `b` |
+| `04` | `fieldC_null` | ✅ fixed — now empty (`c=`) |
 | `05` | all | correct — must stay correct |
 | `06` | `pointerSlash` | the whole body |
 | `07` terminal | `workflow.arazzo` | parse error |
