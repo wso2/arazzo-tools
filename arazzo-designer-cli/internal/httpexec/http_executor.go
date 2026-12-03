@@ -50,10 +50,13 @@ func NewHTTPExecutor(sink telemetry.SpanEventSink, disableTLS bool) *HTTPExecuto
 // parameters should contain: "path" (map), "query" (map), "header" (map), "cookie" (map)
 // requestBody should contain: "contentType" (string), "payload" (interface{})
 func (h *HTTPExecutor) ExecuteRequest(method, requestURL string, parameters map[string]interface{}, requestBody map[string]interface{}, traceID, parentSpanID string) (map[string]interface{}, error) {
-	// Replace path parameters in the URL
+	// Replace path parameters in the URL. Each value is percent-encoded as ONE path segment: a value
+	// holding "/" or ".." would otherwise change the path itself, so `{id}` = "a/b" became two
+	// segments and "../admin" walked up a level - a request to an endpoint nobody asked for, with no
+	// error anywhere. url.PathEscape leaves an ordinary id untouched.
 	pathParams := toStringMap(parameters["path"])
 	for name, value := range pathParams {
-		requestURL = strings.ReplaceAll(requestURL, "{"+name+"}", value)
+		requestURL = strings.ReplaceAll(requestURL, "{"+name+"}", url.PathEscape(value))
 	}
 
 	// Build query parameters
