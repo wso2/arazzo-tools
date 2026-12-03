@@ -1909,8 +1909,8 @@ cross-cutting sweep and the single user-facing page.
 ### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
 
 Seven issues filed against `main` @ `fb577d1` by an outside contributor, who offered a PR for each.
-Checked against the code on 2026-11-21: **every claim reproduces.** #48, #49, #50 and #51 are fixed
-(see the table); #45, #46 and #47 are open. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
+Checked against the code on 2026-11-21: **every claim reproduces.** #47, #48, #49, #50 and #51 are
+fixed (see the table); #45 and #46 are open. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
 worst first; the line numbers are from that check, so re-confirm before editing.
 
 | # | what is wrong | where | impact |
@@ -1920,7 +1920,7 @@ worst first; the line numbers are from that check, so re-confirm before editing.
 | 50 | ~~form bodies render nested values with `fmt.Sprintf("%v")`~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — an object or array in a form body now fails the step before anything is sent, tagged `document_invalid` and naming the field, rather than guessing an encoding | `buildRequestBody` | high — `map[c:2]` on the wire |
 | 51 | ~~the same line renders a JSON `null` as `<nil>`~~ **✅ FIXED with #50** — a null is sent as an empty field (`c=`); omit the key to send no field | same line as #50 | high |
 | 45 | the MCP Playground reports success for a 404, and JSON-RPC errors as empty results | `arazzo-designer-extension/src/mcp/mcpPlaygroundWebview.ts` | medium — misleading, dev tool only |
-| 47 | a YAML file named `*.arazzo` is parsed as JSON | `loader/loader.go` `LoadArazzoDoc` **and** `LoadArazzoDocRaw` | low — confusing error |
+| 47 | ~~a YAML file named `*.arazzo` is parsed as JSON~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — one `formatOf` helper: `.yaml`/`.yml` → YAML, `.json` → JSON, anything else decided by the first meaningful character. Applied to all THREE places that had the rule, `loadSpecFile` (source descriptions) included, which the issue did not mention. The extension now lists `.arazzo` in its language contribution, without which it never activated for such a file | `loader/loader.go`, `arazzo-designer-extension/package.json` | low — confusing error |
 | 46 | `/` is treated as the whole document instead of the empty-string key (RFC 6901) | `evaluator/evaluator.go` `ResolveJSONPointer` | low — needs an empty-string key |
 
 **What the check actually produced** (real output, against the real code):
@@ -1953,9 +1953,10 @@ worst first; the line numbers are from that check, so re-confirm before editing.
 **One caveat on #48:** percent-encoding is right, but it would break any workflow deliberately passing a
 multi-segment value through one `{param}`. Non-standard, but grep the examples before shipping.
 
-**Supporting evidence for #47:** the extension already detects a document by sniffing its content
-(`util/specDetection.ts`), and spec §5.8.1.1 says tooling MUST use the `arazzo` field — so the CLI
-deciding by file extension is the inconsistent half.
+**On #47, a correction worth keeping:** the extension's content sniffing (`util/specDetection.ts`) only
+runs AFTER it has decided the file is YAML or JSON by name, so it did not handle `*.arazzo` either —
+the two halves failed differently rather than one being right. Spec §5.8.1.1 (tooling MUST use the
+`arazzo` field) is still the reason the name alone cannot decide.
 
 ### Project-wide example sweep (was Phase 12 step 3)
 
