@@ -1909,8 +1909,10 @@ cross-cutting sweep and the single user-facing page.
 ### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
 
 Seven issues filed against `main` @ `fb577d1` by an outside contributor, who offered a PR for each.
-Checked against the code on 2026-11-21: **every claim reproduces.** #47, #48, #49, #50 and #51 are
-fixed (see the table); #45 and #46 are open. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
+Checked against the code on 2026-11-21: **every claim reproduces.** #46 (half), #47, #48, #49, #50
+and #51 are fixed (see the table). **#45 is declined:** the MCP Playground's `openMcpPlayground` has
+no caller anywhere and the feature was removed from the plugin, so the code is dead and the bug is
+unreachable - the right fix is deleting it, not repairing it. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
 worst first; the line numbers are from that check, so re-confirm before editing.
 
 | # | what is wrong | where | impact |
@@ -1921,7 +1923,7 @@ worst first; the line numbers are from that check, so re-confirm before editing.
 | 51 | ~~the same line renders a JSON `null` as `<nil>`~~ **✅ FIXED with #50** — a null is sent as an empty field (`c=`); omit the key to send no field | same line as #50 | high |
 | 45 | the MCP Playground reports success for a 404, and JSON-RPC errors as empty results | `arazzo-designer-extension/src/mcp/mcpPlaygroundWebview.ts` | medium — misleading, dev tool only |
 | 47 | ~~a YAML file named `*.arazzo` is parsed as JSON~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — one `formatOf` helper: `.yaml`/`.yml` → YAML, `.json` → JSON, anything else decided by the first meaningful character. Applied to all THREE places that had the rule, `loadSpecFile` (source descriptions) included, which the issue did not mention. The extension now lists `.arazzo` in its language contribution, without which it never activated for such a file | `loader/loader.go`, `arazzo-designer-extension/package.json` | low — confusing error |
-| 46 | `/` is treated as the whole document instead of the empty-string key (RFC 6901) | `evaluator/evaluator.go` `ResolveJSONPointer` | low — needs an empty-string key |
+| 46 | ~~`/` is treated as the whole document instead of the empty-string key (RFC 6901)~~ **✅ FIXED (half) 2026-12-03 on `bug_fixes2`** — only the empty pointer is the whole document now; `/` names the `""` member. The issue's OTHER half, rejecting a pointer with no leading `/`, was **deliberately declined**: it is the one case where the RFC-correct answer is to return nothing silently, and user documents may rely on today's leniency | `evaluator/evaluator.go` `ResolveJSONPointer` | low — needs an empty-string key |
 
 **What the check actually produced** (real output, against the real code):
 
@@ -1946,9 +1948,11 @@ worst first; the line numbers are from that check, so re-confirm before editing.
    as empty).
 2. **Three of the proposed tests assert the BUGGY output** (#49, #50, #51) — they pass today and fail
    once fixed. They are reproductions, not regression tests, and need inverting.
-3. **#46 has a second half.** The function also accepts pointers with no leading `/` (`"a"` resolves
-   today). Tightening that is correct per RFC 6901, but there are 9 call sites, some passing derived
-   pointers — check each rather than changing the function blind.
+3. **#46's second half was declined (2026-12-03).** The function also accepts pointers with no leading
+   `/` (`"a"` resolves today). Tightening that is correct per RFC 6901, but it would turn a working
+   document into one that silently returns nothing - and a Selector Object lets a user write the
+   pointer by hand. Every example, test and internal call site already uses a leading `/`, so nothing
+   we ship depends on the leniency; it stays as a kindness to documents we cannot see.
 
 **One caveat on #48:** percent-encoding is right, but it would break any workflow deliberately passing a
 multi-segment value through one `{param}`. Non-standard, but grep the examples before shipping.
