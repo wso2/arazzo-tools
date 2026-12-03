@@ -844,8 +844,12 @@ function checkDocumentForOpenAPI(document?: vscode.TextDocument) {
 	}
 
 	// Check if the file is a YAML/YML or JSON file
+	// `.arazzo` is listed here as well as in package.json: the contribution is what makes VS Code open
+	// such a file as arazzo-yaml (and so activate the extension at all), while this covers one opened
+	// as plain text, e.g. when the user has overridden the language.
 	const isYaml = document.languageId === 'yaml' || document.languageId === 'arazzo-yaml' ||
-		document.fileName.endsWith('.yaml') || document.fileName.endsWith('.yml');
+		document.fileName.endsWith('.yaml') || document.fileName.endsWith('.yml') ||
+		document.fileName.endsWith('.arazzo');
 	const isJson = document.languageId === 'json' || document.languageId === 'arazzo-json' ||
 		document.fileName.endsWith('.json');
 
