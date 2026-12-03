@@ -175,3 +175,84 @@ func TestJSONBodyStillCarriesObjectsAndNull(t *testing.T) {
 		}
 	}
 }
+
+// A Cookie header cannot hold every byte, and net/http DELETES the ones it dislikes rather than
+// refusing them - so a value arrived different from the one written, and the step still passed.
+// Those bytes are now percent-encoded, losing nothing. Everything a cookie may legally carry must
+// reach the server exactly as before: this test guards both halves.
+func TestCookieValuesSurviveIntact(t *testing.T) {
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	cases := []struct {
+		name string
+		send string
+		want string // the value as it appears in the Cookie header
+	}{
+		// Unchanged: legal values must not move at all.
+		{"an ordinary token", "abc123", "abc123"},
+		{"an equals sign is legal", "a=b", "a=b"},
+		{"punctuation that is legal", "a-b_c.d~e/f+g", "a-b_c.d~e/f+g"},
+		{"a percent sign on its own", "100%done", "100%done"},
+		// Encoded: these used to lose characters silently.
+		{"a semicolon", "abc;def=xyz", "abc%3Bdef=xyz"},
+		{"a double quote", `a"b`, "a%22b"},
+		{"a backslash", `a\b`, "a%5Cb"},
+		{"a tab", "a\tb", "a%09b"},
+		{"non-ASCII text", "héllo", "h%C3%A9llo"},
+		// When a value is encoded, its own '%' is encoded too, so the whole thing decodes cleanly.
+		{"a percent beside a banned byte", "50%;off", "50%25%3Boff"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewHTTPExecutor(&telemetry.NoopSink{}, false)
+			if _, err := h.ExecuteRequest("GET", srv.URL+"/x",
+				map[string]interface{}{"cookie": map[string]interface{}{"sid": tc.send}}, nil, "", ""); err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			if want := "sid=" + tc.want; gotHeader != want {
+				t.Errorf("sent %q: header = %q, want %q", tc.send, gotHeader, want)
+			}
+			// A value we DID encode must decode back to the original - nothing may be lost. One we
+			// left untouched is not percent-encoding at all ("100%done" is a literal), so decoding it
+			// would be meaningless. PathUnescape, not QueryUnescape: the latter reads "+" as a space,
+			// which is a query-string rule and not a cookie one.
+			if value := strings.TrimPrefix(gotHeader, "sid="); value != tc.send {
+				decoded, err := url.PathUnescape(value)
+				if err != nil {
+					t.Errorf("the encoded value does not decode: %v", err)
+				} else if decoded != tc.send {
+					t.Errorf("sent %q but the wire value decodes to %q - data was lost", tc.send, decoded)
+				}
+			}
+		})
+	}
+}
+
+// Space and comma are left to net/http, which quotes a value containing them. That is lossless and
+// legal, so encoding them would change a case that already works.
+func TestCookieSpaceAndCommaKeepTheirQuotedForm(t *testing.T) {
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	for _, send := range []string{"a b", "a,b"} {
+		h := NewHTTPExecutor(&telemetry.NoopSink{}, false)
+		if _, err := h.ExecuteRequest("GET", srv.URL+"/x",
+			map[string]interface{}{"cookie": map[string]interface{}{"sid": send}}, nil, "", ""); err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		if want := `sid="` + send + `"`; gotHeader != want {
+			t.Errorf("sent %q: header = %q, want %q", send, gotHeader, want)
+		}
+	}
+}

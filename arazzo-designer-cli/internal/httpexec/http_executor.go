@@ -111,10 +111,15 @@ func (h *HTTPExecutor) ExecuteRequest(method, requestURL string, parameters map[
 		req.Header.Set(name, value)
 	}
 
-	// Set cookies from parameters
+	// Set cookies from parameters. A value carrying anything a Cookie header cannot hold is
+	// percent-encoded first - see encodeCookieValue for why.
 	cookieParams := toStringMap(parameters["cookie"])
 	for name, value := range cookieParams {
-		req.AddCookie(&http.Cookie{Name: name, Value: value})
+		sendable := encodeCookieValue(value)
+		if sendable != value {
+			log.Printf("Cookie %q holds characters a Cookie header cannot carry; sending it percent-encoded (the server must decode it)", name)
+		}
+		req.AddCookie(&http.Cookie{Name: name, Value: sendable})
 	}
 
 	// Log request
@@ -324,6 +329,50 @@ func compositeShape(v interface{}) string {
 	default:
 		return ""
 	}
+}
+
+// encodeCookieValue makes a cookie value safe to put in a Cookie header, WITHOUT losing anything.
+//
+// Cookies share one header, separated by ";", so RFC 6265 bans a few bytes inside a value. Go does
+// not refuse them: net/http DELETES them and sends the request anyway, logging one line. A value of
+// "abc;def=xyz" arrived as "abcdef=xyz", a non-ASCII value lost those characters, and the step still
+// reported success - the server simply received something nobody wrote.
+//
+// So the bytes Go would drop are percent-encoded instead: control characters, DEL and above (which
+// covers every non-ASCII byte), '"', ';' and '\\'. Everything else is left exactly as it was, which
+// matters: a value made only of legal characters must reach the server byte-for-byte as it does
+// today. Space and comma are NOT encoded either - Go already quotes a value containing them, which
+// is lossless and legal.
+//
+// A value needing no encoding is returned untouched, '%' included. One that does need it has its
+// '%' encoded too, so the whole value decodes cleanly on the other side.
+func encodeCookieValue(v string) string {
+	needsEncoding := false
+	for i := 0; i < len(v); i++ {
+		if mustEncodeInCookie(v[i]) {
+			needsEncoding = true
+			break
+		}
+	}
+	if !needsEncoding {
+		return v
+	}
+
+	var b strings.Builder
+	b.Grow(len(v) + 8)
+	for i := 0; i < len(v); i++ {
+		if c := v[i]; mustEncodeInCookie(c) || c == '%' {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// mustEncodeInCookie reports whether net/http would drop this byte from a cookie value.
+func mustEncodeInCookie(c byte) bool {
+	return c < 0x20 || c >= 0x7f || c == '"' || c == ';' || c == '\\'
 }
 
 // toStringMap converts an interface{} to a map[string]string for parameters.
