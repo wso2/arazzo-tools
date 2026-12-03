@@ -11,9 +11,11 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/wso2/arazzo-designer-cli/internal/failure"
 	"github.com/wso2/arazzo-designer-cli/internal/telemetry"
 )
 
@@ -84,7 +86,11 @@ func (h *HTTPExecutor) ExecuteRequest(method, requestURL string, parameters map[
 		payload := requestBody["payload"]
 
 		if payload != nil {
-			bodyReader = buildRequestBody(payload, contentType)
+			var err error
+			bodyReader, err = buildRequestBody(payload, contentType)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -238,8 +244,9 @@ func (h *HTTPExecutor) ExecuteRequest(method, requestURL string, parameters map[
 	}, nil
 }
 
-// buildRequestBody creates an io.Reader for the request body based on content type.
-func buildRequestBody(payload interface{}, contentType string) io.Reader {
+// buildRequestBody turns a payload into the bytes of a request body, chosen by content type. It
+// returns an error only for a payload the chosen content type cannot express - see the form branch.
+func buildRequestBody(payload interface{}, contentType string) (io.Reader, error) {
 	ctLower := strings.ToLower(contentType)
 
 	// JSON content
@@ -249,43 +256,73 @@ func buildRequestBody(payload interface{}, contentType string) io.Reader {
 			data, err := json.Marshal(p)
 			if err != nil {
 				log.Printf("Failed to marshal JSON payload: %v", err)
-				return nil
+				return nil, nil
 			}
-			return bytes.NewReader(data)
+			return bytes.NewReader(data), nil
 		case string:
-			return strings.NewReader(p)
+			return strings.NewReader(p), nil
 		default:
 			data, err := json.Marshal(p)
 			if err != nil {
-				return strings.NewReader(fmt.Sprintf("%v", p))
+				return strings.NewReader(fmt.Sprintf("%v", p)), nil
 			}
-			return bytes.NewReader(data)
+			return bytes.NewReader(data), nil
 		}
 	}
 
-	// Form-encoded content
+	// Form-encoded content. A form body is a flat list of name=value text pairs: it has no way to
+	// carry an object or an array. Formatting one with %v used to put Go's debug notation on the wire
+	// (`map[c:2]`, `[1 2]`), which means nothing to any server, and a null became the text `<nil>` -
+	// a value where the server expected none. So:
+	//   - a string, number or bool goes as itself;
+	//   - a null becomes an empty value (`c=`), the field present but blank, as a browser submits an
+	//     empty input. To send no field at all, leave the key out of the payload;
+	//   - an object or an array is refused, naming the field, because any encoding this code picked
+	//     would be a guess at what the server expects.
 	if strings.Contains(ctLower, "form") && !strings.Contains(ctLower, "multipart") {
 		if m, ok := payload.(map[string]interface{}); ok {
 			form := url.Values{}
 			for k, v := range m {
+				if v == nil {
+					form.Set(k, "")
+					continue
+				}
+				if shape := compositeShape(v); shape != "" {
+					return nil, failure.Errorf(failure.DocumentInvalid,
+						"form field %q holds %s, which a form-encoded body cannot carry (content type %q): send the body as JSON, or write the field as a single value",
+						k, shape, contentType)
+				}
 				form.Set(k, fmt.Sprintf("%v", v))
 			}
-			return strings.NewReader(form.Encode())
+			return strings.NewReader(form.Encode()), nil
 		}
 	}
 
 	// Default: try to convert to string
 	switch p := payload.(type) {
 	case string:
-		return strings.NewReader(p)
+		return strings.NewReader(p), nil
 	case []byte:
-		return bytes.NewReader(p)
+		return bytes.NewReader(p), nil
 	default:
 		data, err := json.Marshal(p)
 		if err != nil {
-			return strings.NewReader(fmt.Sprintf("%v", p))
+			return strings.NewReader(fmt.Sprintf("%v", p)), nil
 		}
-		return bytes.NewReader(data)
+		return bytes.NewReader(data), nil
+	}
+}
+
+// compositeShape names the shape of a value a flat format cannot carry - "an object" or "an array" -
+// and returns "" for anything that has a single-value text form (string, number, bool).
+func compositeShape(v interface{}) string {
+	switch reflect.ValueOf(v).Kind() {
+	case reflect.Map, reflect.Struct:
+		return "an object"
+	case reflect.Slice, reflect.Array:
+		return "an array"
+	default:
+		return ""
 	}
 }
 
