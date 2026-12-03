@@ -75,8 +75,19 @@ The `;` and everything around it is gone, the step passes, and nothing reports a
 trace is a line in the Arazzo server's terminal: `net/http: invalid byte ';' in Cookie.Value;
 dropping invalid bytes`.
 
-**After the fix:** either the value arrives intact, or the step fails with an error naming the cookie.
-Never a quiet rewrite.
+**After the fix** (✅ #49, verified 2026-12-03): nothing is lost — the bytes a Cookie header cannot
+carry are percent-encoded rather than deleted.
+
+| input `cookieValue` | server sees |
+|---|---|
+| `abc;def=xyz` | `abc%3Bdef=xyz` |
+| `héllo` | `h%C3%A9llo` |
+| `plain123` | `plain123` — legal values untouched |
+
+The output shows the encoded text because httpbin echoes the header without decoding it. That is the
+trade: the value now survives, and a server that percent-decodes its cookies gets back exactly what
+was written. Before, the characters were gone for good. Space and comma are left alone — Go already
+quotes those, which loses nothing.
 
 ---
 
@@ -194,7 +205,7 @@ open it; if it's dead, #45 is lower priority than its severity suggests.
 |---|---|---|
 | `01` with `a/b` | `urlTheServerSaw` | ✅ fixed — now `.../anything/a%2Fb` |
 | `01` with `../cookies` | status | ✅ fixed — now a 404 instead of a wrong endpoint |
-| `02` | `cookieTheServerSaw` | `abcdef=xyz` |
+| `02` | `cookieTheServerSaw` | ✅ fixed — now `abc%3Bdef=xyz`, nothing lost |
 | `03` | status | ✅ fixed — fails with `document_invalid`, naming field `b` |
 | `04` | `fieldC_null` | ✅ fixed — now empty (`c=`) |
 | `05` | all | correct — must stay correct |
