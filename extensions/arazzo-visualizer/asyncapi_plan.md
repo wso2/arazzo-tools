@@ -1906,6 +1906,54 @@ cross-cutting sweep and the single user-facing page.
 > **End-of-project cleanup batch.** Best tackled together at the very end, after Phases 1–14, in one
 > final pass: (1) the final XPath push (XPath selectors + `targetSelectorType: xpath`, see Phases 4/6), (2) ~~the server-stop UI bug below~~ (could not reproduce, 2026-09-17 — see its entry), (3) executable `type: arazzo` source descriptions below, (4) the two remaining LSP validation blind spots below (goto target existence; $steps refs outside parameters), (5) JSON line mapping in the LSP parser below, (6) **the project-wide example sweep**, (7) **the user-facing documentation page** — those two moved out of Phase 12 — (8) ~~a nested workflow's spans should join the parent's trace~~ (fixed 2026-10-08), and (9) **an unresolvable `channelPath` channel should be flagged in the editor**. See below.
 
+### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
+
+Seven issues filed against `main` @ `fb577d1` by an outside contributor, who offered a PR for each.
+Checked against the code on 2026-11-21: **every claim reproduces.** Nothing here is fixed yet. Listed
+worst first; the line numbers are from that check, so re-confirm before editing.
+
+| # | what is wrong | where | impact |
+|---|---|---|---|
+| 48 | path parameters are substituted with no URL encoding | `httpexec/http_executor.go` `ExecuteRequest` (~l.53) | **highest** — the request goes to a different path |
+| 49 | cookie values with `;` are silently corrupted by `AddCookie` | same file (~l.108) | high — silent data loss, step still passes |
+| 50 | form bodies render nested values with `fmt.Sprintf("%v")` | `buildRequestBody` (~l.270) | high — `map[c:2]` on the wire |
+| 51 | the same line renders a JSON `null` as `<nil>` | same line as #50 | high — **one fix covers 50 and 51** |
+| 45 | the MCP Playground reports success for a 404, and JSON-RPC errors as empty results | `arazzo-designer-extension/src/mcp/mcpPlaygroundWebview.ts` | medium — misleading, dev tool only |
+| 47 | a YAML file named `*.arazzo` is parsed as JSON | `loader/loader.go` `LoadArazzoDoc` **and** `LoadArazzoDocRaw` | low — confusing error |
+| 46 | `/` is treated as the whole document instead of the empty-string key (RFC 6901) | `evaluator/evaluator.go` `ResolveJSONPointer` | low — needs an empty-string key |
+
+**What the check actually produced** (real output, against the real code):
+
+```
+#48  path {id}="a/b"            -> server saw "/users/a/b/profile"
+#48  path {id}="../admin"       -> server saw "/users/../admin/profile"
+#49  cookie sid="abc;def=xyz"   -> server saw "sid=abcdef=xyz"   (Go logs "dropping invalid bytes")
+#50  form nested                -> body "a=1&b=map%5Bc%3A2%5D&d=%5B1+2%5D"
+#51  form null                  -> body "a=true&b=false&c=%3Cnil%3E&d=0"
+#50  the same payload as JSON   -> body {"a":"1","b":{"c":2},"c":null}        (correct)
+#46  pointer "/"                -> the whole document, not the "" member
+#47  LoadArazzoDoc(workflow.arazzo)      -> failed to parse JSON arazzo file: invalid character 'a'
+#47  LoadArazzoDoc(workflow.arazzo.yaml) -> ok, same bytes
+```
+
+**Three things the issues do not say, found while checking:**
+
+1. **The `%v` bug is not only in bodies.** `toStringMap` formats path, query, header AND cookie values
+   with `fmt.Sprintf("%v", val)`, so an object-valued query parameter also becomes `map[c:2]`. A fix for
+   #50/#51 should cover it.
+2. **Three of the proposed tests assert the BUGGY output** (#49, #50, #51) — they pass today and fail
+   once fixed. They are reproductions, not regression tests, and need inverting.
+3. **#46 has a second half.** The function also accepts pointers with no leading `/` (`"a"` resolves
+   today). Tightening that is correct per RFC 6901, but there are 9 call sites, some passing derived
+   pointers — check each rather than changing the function blind.
+
+**One caveat on #48:** percent-encoding is right, but it would break any workflow deliberately passing a
+multi-segment value through one `{param}`. Non-standard, but grep the examples before shipping.
+
+**Supporting evidence for #47:** the extension already detects a document by sniffing its content
+(`util/specDetection.ts`), and spec §5.8.1.1 says tooling MUST use the `arazzo` field — so the CLI
+deciding by file extension is the inconsistent half.
+
 ### Project-wide example sweep (was Phase 12 step 3)
 
 Every phase ships examples with it, so this is the **gap-filling pass**, not a rewrite. Deliberately
