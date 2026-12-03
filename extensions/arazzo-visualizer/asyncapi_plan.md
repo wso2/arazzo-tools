@@ -1909,14 +1909,14 @@ cross-cutting sweep and the single user-facing page.
 ### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
 
 Seven issues filed against `main` @ `fb577d1` by an outside contributor, who offered a PR for each.
-Checked against the code on 2026-11-21: **every claim reproduces.** #48, #50 and #51 are fixed (see
-the table); the rest are open. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
+Checked against the code on 2026-11-21: **every claim reproduces.** #48, #49, #50 and #51 are fixed
+(see the table); #45, #46 and #47 are open. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
 worst first; the line numbers are from that check, so re-confirm before editing.
 
 | # | what is wrong | where | impact |
 |---|---|---|---|
 | 48 | ~~path parameters are substituted with no URL encoding~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — `url.PathEscape` per value, with `http_executor_test.go` covering a slash, a traversal, a space and a question mark; an ordinary id is untouched and query parameters are unaffected | `httpexec/http_executor.go` `ExecuteRequest` | **highest** — the request goes to a different path |
-| 49 | cookie values with `;` are silently corrupted by `AddCookie` | same file (~l.108) | high — silent data loss, step still passes |
+| 49 | ~~cookie values with `;` are silently corrupted by `AddCookie`~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — the bytes net/http would DELETE (control, DEL and above so every non-ASCII byte, `"`, `;`, `\`) are percent-encoded instead, and a value needing no encoding is sent byte-identical; space and comma keep Go's lossless quoting. The receiving server must percent-decode, which is the trade for losing nothing | same file | high — silent data loss, step still passes |
 | 50 | ~~form bodies render nested values with `fmt.Sprintf("%v")`~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — an object or array in a form body now fails the step before anything is sent, tagged `document_invalid` and naming the field, rather than guessing an encoding | `buildRequestBody` | high — `map[c:2]` on the wire |
 | 51 | ~~the same line renders a JSON `null` as `<nil>`~~ **✅ FIXED with #50** — a null is sent as an empty field (`c=`); omit the key to send no field | same line as #50 | high |
 | 45 | the MCP Playground reports success for a 404, and JSON-RPC errors as empty results | `arazzo-designer-extension/src/mcp/mcpPlaygroundWebview.ts` | medium — misleading, dev tool only |
