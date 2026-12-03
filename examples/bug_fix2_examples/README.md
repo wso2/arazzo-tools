@@ -169,8 +169,8 @@ of the seven — it only bites a response with a key named `""`.
 
 **Folder:** `07-extension-detection/` — two files with **identical content**, different names.
 
-No Run button here: VS Code doesn't recognise a bare `.arazzo` file as an Arazzo document either, so
-run both from `arazzo-designer-cli/`:
+Run both from `arazzo-designer-cli/` (and, since the fix, `workflow.arazzo` also opens properly in
+VS Code with a Run button):
 
 ```bash
 go run ./test_runner ../examples/bug_fix2_examples/07-extension-detection/workflow.arazzo loadsFine
@@ -179,12 +179,18 @@ go run ./test_runner ../examples/bug_fix2_examples/07-extension-detection/workfl
 go run ./test_runner ../examples/bug_fix2_examples/07-extension-detection/workflow.arazzo.yaml loadsFine
 ```
 
-| file | today |
-|---|---|
-| `workflow.arazzo` | `failed to parse JSON arazzo file: invalid character '#'` |
-| `workflow.arazzo.yaml` | runs fine |
+| file | before | after |
+|---|---|---|
+| `workflow.arazzo` | `failed to parse JSON arazzo file: invalid character '#'` | ✅ runs fine |
+| `workflow.arazzo.yaml` | runs fine | runs fine |
 
-**After the fix:** both load.
+**After the fix** (✅ #47, verified 2026-12-03): a known extension still decides outright
+(`.yaml`/`.yml` → YAML, `.json` → JSON); anything else — `*.arazzo`, or no extension at all — is
+decided by the first meaningful character, so a `.arazzo` file holding JSON works too. The same rule
+now applies to source descriptions, so a spec named `catalog.openapi` loads as well.
+
+VS Code also recognises `*.arazzo` now, so such a file gets highlighting, the language server and a
+Run button — previously the extension did not even activate for it.
 
 ---
 
@@ -210,4 +216,4 @@ open it; if it's dead, #45 is lower priority than its severity suggests.
 | `04` | `fieldC_null` | ✅ fixed — now empty (`c=`) |
 | `05` | all | correct — must stay correct |
 | `06` | `pointerSlash` | the whole body |
-| `07` terminal | `workflow.arazzo` | parse error |
+| `07` terminal | `workflow.arazzo` | ✅ fixed — loads like the `.yaml` twin |

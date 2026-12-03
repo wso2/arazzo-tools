@@ -1,10 +1,14 @@
 # Issue #47 — this file is YAML, but its name ends in `.arazzo`, so the CLI parses it as JSON.
 #
-# There is no Run button for this one: VS Code does not treat a bare `.arazzo` file as an Arazzo
-# document either, so it has to be run from the terminal. See the README.
+# Before the fix there was no Run button either: VS Code did not treat a bare `.arazzo` file as an
+# Arazzo document, so the extension never even activated for it. See the README.
 #
-# Today:  failed to parse JSON arazzo file: invalid character 'a' looking for beginning of value
-# Wanted: it loads, exactly as the identical bytes do when the file is named `*.arazzo.yaml`.
+# Before:  failed to parse JSON arazzo file: invalid character '#' looking for beginning of value
+#
+# AFTER THE FIX (verified 2026-12-03): it loads, exactly as the identical bytes do when the file is
+# named `*.arazzo.yaml`. A known extension still decides outright (.yaml/.yml -> YAML, .json -> JSON);
+# anything else is decided by the first meaningful character, so a `.arazzo` file holding JSON works
+# too. VS Code now recognises `*.arazzo` as well, so this file gets highlighting and a Run button.
 
 arazzo: 1.1.0
 
