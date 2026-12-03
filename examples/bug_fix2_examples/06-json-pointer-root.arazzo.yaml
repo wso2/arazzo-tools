@@ -13,7 +13,15 @@
 # This is the lowest-priority of the seven: it only bites a response that really has a key named "",
 # which is rare. It is here so the behaviour is visible, and so the fix can be checked.
 #
-# After the fix `pointerSlash` should come back empty, while `pointerUrl` keeps working.
+# AFTER THE FIX (verified 2026-12-03): `pointerSlash` comes back empty - httpbin's response has no
+# member named "" - while `pointerUrl` is unchanged.
+#
+# Only "" (the empty pointer) means the whole document now. "/" is one segment naming the member
+# whose name is the empty string, which JSON allows: in {"": 1, "a": 2} it selects 1.
+#
+# NOT changed, on purpose: a pointer that does not begin with "/" is invalid per the RFC but is still
+# accepted and read as though it did ("data/0/id" works like "/data/0/id"). Rejecting it would make
+# such a document silently return nothing, which is the kind of surprise this branch exists to remove.
 
 arazzo: 1.1.0
 

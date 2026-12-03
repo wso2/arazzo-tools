@@ -160,8 +160,14 @@ output after the fix** — if it changes, the fix went too far.
 | `pointerSlash` | the **entire** response body | blank — the body has no `""` member |
 | `pointerUrl` | `https://httpbin.org/anything` | unchanged |
 
-RFC 6901: `""` is the whole document, `/` is the member *named* by the empty string. Lowest priority
-of the seven — it only bites a response with a key named `""`.
+RFC 6901: `""` is the whole document, `/` is the member *named* by the empty string.
+
+**After the fix** (✅ #46, verified 2026-12-03): `pointerSlash` comes back blank, because httpbin's
+response has no `""` member; `pointerUrl` is unchanged.
+
+**Deliberately not changed:** a pointer missing its leading `/` (`data/0/id`) is invalid per the RFC
+but still accepted, read as though it had one. Rejecting it would make such a document silently
+return nothing — the opposite of what this branch is for.
 
 ---
 
@@ -215,5 +221,5 @@ open it; if it's dead, #45 is lower priority than its severity suggests.
 | `03` | status | ✅ fixed — fails with `document_invalid`, naming field `b` |
 | `04` | `fieldC_null` | ✅ fixed — now empty (`c=`) |
 | `05` | all | correct — must stay correct |
-| `06` | `pointerSlash` | the whole body |
+| `06` | `pointerSlash` | ✅ fixed — now blank, not the whole body |
 | `07` terminal | `workflow.arazzo` | ✅ fixed — loads like the `.yaml` twin |
