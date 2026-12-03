@@ -238,7 +238,12 @@ func (se *StepExecutor) ExecuteStep(step map[string]interface{}, workflow map[st
 	httpResp, err := se.HTTPExecutor.ExecuteRequest(method, fullURL, params, body, state.TraceID, stepSpanID)
 	if err != nil {
 		log.Printf("HTTP request failed for step %s: %v", stepID, err)
-		// The REST twin of a broker that will not accept a connection - same situation, same advice.
+		// A request the document asked for but that cannot be built - a form field holding an object,
+		// say - is tagged at the source and keeps its own class. Everything else here is the REST twin
+		// of a broker that will not accept a connection: same situation, same advice.
+		if class := failure.ClassOf(err); class != "" {
+			return endStep(se.createFailureResult(stepID, step, state, err.Error(), class))
+		}
 		return endStep(se.createFailureResult(stepID, step, state, fmt.Sprintf("HTTP error: %v", err), failure.ConnectFailed))
 	}
 
