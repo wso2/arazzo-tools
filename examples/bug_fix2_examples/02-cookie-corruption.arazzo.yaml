@@ -1,0 +1,46 @@
+# Issue #49 — a cookie value containing ';' is silently mangled before it is sent.
+#
+# Run this workflow and read the output `cookieTheServerSaw`.
+#
+#   sent:      abc;def=xyz
+#   received:  abcdef=xyz        <- the ';' and everything's spacing is gone, silently
+#
+# The step still passes, so nothing anywhere says the value changed. The only hint is a line in the
+# Arazzo server's terminal: "net/http: invalid byte ';' in Cookie.Value; dropping invalid bytes".
+#
+# After the fix this should either arrive intact, or the step should fail with a clear error naming
+# the cookie — but never be quietly rewritten.
+
+arazzo: 1.1.0
+
+info:
+  title: "#49 - cookie value corruption"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: cookieCorruption
+    summary: Send one cookie containing a semicolon and see what arrives
+    inputs:
+      type: object
+      properties:
+        cookieValue:
+          type: string
+          default: "abc;def=xyz"
+    steps:
+      - stepId: echoCookie
+        operationId: echoCookies
+        parameters:
+          - name: sid
+            in: cookie
+            value: $inputs.cookieValue
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          cookieTheServerSaw: $response.body#/cookies/sid
+    outputs:
+      cookieTheServerSaw: $steps.echoCookie.outputs.cookieTheServerSaw

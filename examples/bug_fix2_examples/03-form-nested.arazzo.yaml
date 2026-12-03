@@ -1,0 +1,53 @@
+# Issue #50 — a form-encoded body renders nested values with Go's debug formatting.
+#
+# Run this workflow and read the three outputs. They are the form fields httpbin parsed out of the
+# body we sent.
+#
+#   field  sent                output today        verdict
+#   -----  ------------------  ------------------  -----------------------------
+#   a      "1"                 1                   fine
+#   b      {"c": 2}            map[c:2]            BUG - Go's map print, on the wire
+#   d      [1, 2]              [1 2]               BUG - Go's slice print
+#
+# `05-form-same-as-json.arazzo.yaml` sends the identical payload as JSON and gets it right, which is
+# what pins this to the form branch rather than the payload.
+#
+# After the fix: a documented encoding, or the step fails with an error naming the field. What must
+# not happen is a Go debug string reaching the server.
+
+arazzo: 1.1.0
+
+info:
+  title: "#50 - nested values in a form body"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: formNested
+    summary: POST a form whose fields hold an object and an array
+    steps:
+      - stepId: postForm
+        operationId: echoPostedForm
+        requestBody:
+          contentType: application/x-www-form-urlencoded
+          payload:
+            a: "1"
+            b:
+              c: 2
+            d:
+              - 1
+              - 2
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          fieldA: $response.body#/form/a
+          fieldB_object: $response.body#/form/b
+          fieldD_array: $response.body#/form/d
+    outputs:
+      fieldA: $steps.postForm.outputs.fieldA
+      fieldB_object: $steps.postForm.outputs.fieldB_object
+      fieldD_array: $steps.postForm.outputs.fieldD_array

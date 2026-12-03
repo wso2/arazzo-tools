@@ -1,0 +1,54 @@
+# Issue #51 — a null in a form-encoded body is sent as the literal text "<nil>".
+#
+# Run this workflow and read the four outputs. They are the form fields httpbin received.
+#
+#   field  sent     output today  verdict
+#   -----  -------  ------------  ----------------------------------------
+#   a      true     true          fine
+#   b      false    false         fine
+#   c      null     <nil>         BUG - Go's nil print, sent as a value
+#   d      0        0             fine
+#
+# The server gets a non-empty value where it expected an empty one or no field at all.
+#
+# Same line of code as #50, so one fix covers both.
+#
+# After the fix: the field should be omitted, sent empty (c=), or rejected with a clear error —
+# whichever is chosen, it must be documented.
+
+arazzo: 1.1.0
+
+info:
+  title: "#51 - null in a form body"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: formNull
+    summary: POST a form where one field is null
+    steps:
+      - stepId: postForm
+        operationId: echoPostedForm
+        requestBody:
+          contentType: application/x-www-form-urlencoded
+          payload:
+            a: true
+            b: false
+            c: null
+            d: 0
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          fieldA_true: $response.body#/form/a
+          fieldB_false: $response.body#/form/b
+          fieldC_null: $response.body#/form/c
+          fieldD_zero: $response.body#/form/d
+    outputs:
+      fieldA_true: $steps.postForm.outputs.fieldA_true
+      fieldB_false: $steps.postForm.outputs.fieldB_false
+      fieldC_null: $steps.postForm.outputs.fieldC_null
+      fieldD_zero: $steps.postForm.outputs.fieldD_zero

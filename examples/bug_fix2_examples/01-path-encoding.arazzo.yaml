@@ -1,0 +1,67 @@
+# Issue #48 — path parameters are pasted into the URL without encoding.
+#
+# Run this workflow and read the outputs. They show where the request actually landed.
+#
+#   productId input   urlTheServerSaw                      landedOnCookies   verdict
+#   ----------------  -----------------------------------  ----------------  ----------------------
+#   plain-123         https://httpbin.org/anything/plain-123  (blank)         fine
+#   a/b               https://httpbin.org/anything/a/b        (blank)         BUG - one id became
+#                                                                             two path segments
+#   ../cookies        (blank)                                 {}              BUG - the request hit
+#                                                                             a DIFFERENT endpoint,
+#                                                                             and still "passed"
+#
+# `landedOnCookies` only has a value when the response came from /cookies instead of /anything. That
+# is the whole problem in one output: the id "../cookies" walked up a level and the workflow was none
+# the wiser.
+#
+# AFTER THE FIX (verified 2026-12-03):
+#   plain-123   -> unchanged
+#   a/b         -> https://httpbin.org/anything/a%2Fb      one segment, as asked for
+#   ../cookies  -> the run FAILS with a 404
+#
+# About that 404: it is NOT "no such product". /anything is an echo endpoint - it accepts any id and
+# reflects it back, so even "asdfdjf" returns 200, and so does "a%2Fb". The 404 comes from httpbin's
+# own traversal guard, which refuses a path segment beginning with ".." even when the slash is
+# encoded ("..%2Fasdfdjf" is 404 too, while "dots..inside" is 200).
+#
+# Either way the runner now does its job: it sends the id as ONE literal segment and lets the server
+# decide, instead of rewriting the path. The clean proof of the fix is the a/b row, which is echoed
+# back as a%2Fb with a 200.
+
+arazzo: 1.1.0
+
+info:
+  title: "#48 - path parameter encoding"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: pathEncoding
+    summary: Send one id as a path parameter and see the URL the server received
+    inputs:
+      type: object
+      properties:
+        productId:
+          type: string
+          default: "a/b"          # try plain-123 and ../admin too
+    steps:
+      - stepId: echoBack
+        operationId: echoPathId
+        parameters:
+          - name: id
+            in: path
+            value: $inputs.productId
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          urlTheServerSaw: $response.body#/url
+          # Only present if the request landed on /cookies rather than /anything.
+          landedOnCookies: $response.body#/cookies
+    outputs:
+      urlTheServerSaw: $steps.echoBack.outputs.urlTheServerSaw
+      landedOnCookies: $steps.echoBack.outputs.landedOnCookies
