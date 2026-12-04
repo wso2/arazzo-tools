@@ -1,0 +1,57 @@
+# Issue #49 — a cookie value containing ';' is silently mangled before it is sent.
+#
+# Run this workflow and read the output `cookieTheServerSaw`.
+#
+#   sent:      abc;def=xyz
+#   received:  abcdef=xyz        <- the ';' and everything's spacing is gone, silently
+#
+# The step still passes, so nothing anywhere says the value changed. The only hint is a line in the
+# Arazzo server's terminal: "net/http: invalid byte ';' in Cookie.Value; dropping invalid bytes".
+#
+# AFTER THE FIX (verified 2026-12-03): nothing is lost. A byte a Cookie header cannot carry is
+# percent-encoded instead of deleted:
+#
+#   sent abc;def=xyz  ->  server sees abc%3Bdef=xyz
+#   sent héllo        ->  server sees h%C3%A9llo
+#   sent plain123     ->  server sees plain123        (legal values are untouched)
+#
+# The output above shows the ENCODED text because httpbin echoes the header verbatim without
+# decoding it. That is the trade: the value now survives the journey, and a server that
+# percent-decodes its cookies gets back exactly what was written. Before, the characters were simply
+# gone and no decoding could bring them back.
+#
+# Space and comma are left alone - Go already quotes a value containing them, which loses nothing.
+
+arazzo: 1.1.0
+
+info:
+  title: "#49 - cookie value corruption"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: cookieCorruption
+    summary: Send one cookie containing a semicolon and see what arrives
+    inputs:
+      type: object
+      properties:
+        cookieValue:
+          type: string
+          default: "abc;def=xyz"
+    steps:
+      - stepId: echoCookie
+        operationId: echoCookies
+        parameters:
+          - name: sid
+            in: cookie
+            value: $inputs.cookieValue
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          cookieTheServerSaw: $response.body#/cookies/sid
+    outputs:
+      cookieTheServerSaw: $steps.echoCookie.outputs.cookieTheServerSaw

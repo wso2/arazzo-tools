@@ -34,6 +34,7 @@
           "arazzo"
         ],
         "extensions": [
+          ".arazzo",
           ".arazzo.yaml",
           ".arazzo.yml",
           "-arazzo.yaml",

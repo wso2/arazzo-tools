@@ -1,0 +1,66 @@
+openapi: 3.0.0
+info:
+  title: httpbin (echo service)
+  version: "1.0.0"
+  description: >
+    A public echo service. Every endpoint replies with what the server actually received, which is
+    what makes it useful here: the bug is visible in the workflow's own outputs, with no need to read
+    the runner's terminal log.
+servers:
+  - url: https://httpbin.org
+paths:
+  /anything/{id}:
+    get:
+      operationId: echoPathId
+      summary: Echo the request, including the URL the server saw
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The request as the server received it
+          content:
+            application/json:
+              schema:
+                type: object
+  /anything:
+    get:
+      operationId: echoAnything
+      summary: Echo the request
+      responses:
+        "200":
+          description: The request as the server received it
+          content:
+            application/json:
+              schema:
+                type: object
+  /cookies:
+    get:
+      operationId: echoCookies
+      summary: Echo the cookies the server received
+      responses:
+        "200":
+          description: '{ "cookies": { ... } }'
+          content:
+            application/json:
+              schema:
+                type: object
+  /post:
+    post:
+      operationId: echoPostedForm
+      summary: Echo a posted body, form fields parsed into "form"
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: '{ "form": { ... }, ... }'
+          content:
+            application/json:
+              schema:
+                type: object

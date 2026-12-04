@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -279,5 +280,59 @@ func TestEvaluate_Message(t *testing.T) {
 	// absent message -> nil (no async runtime in scope)
 	if v := EvaluateExpression("$message.payload", st, nil, nil); v != nil {
 		t.Errorf("$message with no message in context = %v, want nil", v)
+	}
+}
+
+// ---- RFC 6901: the empty pointer and the empty-string member ----
+
+// Only the EMPTY pointer means the whole document. "/" is one segment naming the member whose name is
+// the empty string, which JSON allows. Treating "/" as the root returned the entire document where a
+// single member was asked for - a wrong value, with no error to notice.
+func TestResolveJSONPointerEmptyKey(t *testing.T) {
+	data := map[string]interface{}{
+		"":     "empty-key",
+		"a":    map[string]interface{}{"": "nested-empty"},
+		"data": []interface{}{map[string]interface{}{"id": 7}},
+	}
+
+	cases := []struct {
+		name    string
+		pointer string
+		want    interface{}
+	}{
+		{"the empty pointer is the whole document", "", data},
+		{"a lone slash names the empty-string member", "/", "empty-key"},
+		{"a trailing empty segment, which already worked", "/a/", "nested-empty"},
+		{"an ordinary pointer is unaffected", "/data/0/id", 7},
+		{"a missing member is still nothing", "/nope", nil},
+		// Not RFC-valid (a non-empty pointer must start with "/"), but accepted on purpose: a
+		// document may rely on it, and rejecting it would silently return nothing.
+		{"a pointer without its leading slash is still accepted", "data/0/id", 7},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveJSONPointer(data, tc.pointer)
+			if tc.pointer == "" {
+				if m, ok := got.(map[string]interface{}); !ok || len(m) != len(data) {
+					t.Fatalf("the empty pointer should return the whole document, got %#v", got)
+				}
+				return
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("pointer %q: got %#v, want %#v", tc.pointer, got, tc.want)
+			}
+		})
+	}
+}
+
+// A document without an empty-string member has nothing at "/" - the whole document must not be
+// handed back as a consolation.
+func TestResolveJSONPointerSlashOnADocumentWithoutAnEmptyKey(t *testing.T) {
+	data := map[string]interface{}{"url": "https://example.test/anything"}
+	if got := ResolveJSONPointer(data, "/"); got != nil {
+		t.Errorf(`pointer "/" on a document with no "" member: got %#v, want nil`, got)
+	}
+	if got := ResolveJSONPointer(data, "/url"); got != "https://example.test/anything" {
+		t.Errorf("an ordinary pointer must still resolve, got %#v", got)
 	}
 }

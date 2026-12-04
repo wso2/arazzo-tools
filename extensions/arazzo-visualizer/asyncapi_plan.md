@@ -1906,6 +1906,62 @@ cross-cutting sweep and the single user-facing page.
 > **End-of-project cleanup batch.** Best tackled together at the very end, after Phases 1–14, in one
 > final pass: (1) the final XPath push (XPath selectors + `targetSelectorType: xpath`, see Phases 4/6), (2) ~~the server-stop UI bug below~~ (could not reproduce, 2026-09-17 — see its entry), (3) executable `type: arazzo` source descriptions below, (4) the two remaining LSP validation blind spots below (goto target existence; $steps refs outside parameters), (5) JSON line mapping in the LSP parser below, (6) **the project-wide example sweep**, (7) **the user-facing documentation page** — those two moved out of Phase 12 — (8) ~~a nested workflow's spans should join the parent's trace~~ (fixed 2026-10-08), and (9) **an unresolvable `channelPath` channel should be flagged in the editor**. See below.
 
+### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
+
+Seven issues filed against `main` @ `fb577d1` by an outside contributor, who offered a PR for each.
+Checked against the code on 2026-11-21: **every claim reproduces.** #46 (half), #47, #48, #49, #50
+and #51 are fixed (see the table). **#45 is declined:** the MCP Playground's `openMcpPlayground` has
+no caller anywhere and the feature was removed from the plugin, so the code is dead and the bug is
+unreachable - the right fix is deleting it, not repairing it. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
+worst first; the line numbers are from that check, so re-confirm before editing.
+
+| # | what is wrong | where | impact |
+|---|---|---|---|
+| 48 | ~~path parameters are substituted with no URL encoding~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — `url.PathEscape` per value, with `http_executor_test.go` covering a slash, a traversal, a space and a question mark; an ordinary id is untouched and query parameters are unaffected | `httpexec/http_executor.go` `ExecuteRequest` | **highest** — the request goes to a different path |
+| 49 | ~~cookie values with `;` are silently corrupted by `AddCookie`~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — the bytes net/http would DELETE (control, DEL and above so every non-ASCII byte, `"`, `;`, `\`) are percent-encoded instead, and a value needing no encoding is sent byte-identical; space and comma keep Go's lossless quoting. The receiving server must percent-decode, which is the trade for losing nothing | same file | high — silent data loss, step still passes |
+| 50 | ~~form bodies render nested values with `fmt.Sprintf("%v")`~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — an object or array in a form body now fails the step before anything is sent, tagged `document_invalid` and naming the field, rather than guessing an encoding | `buildRequestBody` | high — `map[c:2]` on the wire |
+| 51 | ~~the same line renders a JSON `null` as `<nil>`~~ **✅ FIXED with #50** — a null is sent as an empty field (`c=`); omit the key to send no field | same line as #50 | high |
+| 45 | the MCP Playground reports success for a 404, and JSON-RPC errors as empty results | `arazzo-designer-extension/src/mcp/mcpPlaygroundWebview.ts` | medium — misleading, dev tool only |
+| 47 | ~~a YAML file named `*.arazzo` is parsed as JSON~~ **✅ FIXED 2026-12-03 on `bug_fixes2`** — one `formatOf` helper: `.yaml`/`.yml` → YAML, `.json` → JSON, anything else decided by the first meaningful character. Applied to all THREE places that had the rule, `loadSpecFile` (source descriptions) included, which the issue did not mention. The extension now lists `.arazzo` in its language contribution, without which it never activated for such a file | `loader/loader.go`, `arazzo-designer-extension/package.json` | low — confusing error |
+| 46 | ~~`/` is treated as the whole document instead of the empty-string key (RFC 6901)~~ **✅ FIXED (half) 2026-12-03 on `bug_fixes2`** — only the empty pointer is the whole document now; `/` names the `""` member. The issue's OTHER half, rejecting a pointer with no leading `/`, was **deliberately declined**: it is the one case where the RFC-correct answer is to return nothing silently, and user documents may rely on today's leniency | `evaluator/evaluator.go` `ResolveJSONPointer` | low — needs an empty-string key |
+
+**What the check actually produced** (real output, against the real code):
+
+```
+#48  path {id}="a/b"            -> server saw "/users/a/b/profile"
+#48  path {id}="../admin"       -> server saw "/users/../admin/profile"
+#49  cookie sid="abc;def=xyz"   -> server saw "sid=abcdef=xyz"   (Go logs "dropping invalid bytes")
+#50  form nested                -> body "a=1&b=map%5Bc%3A2%5D&d=%5B1+2%5D"
+#51  form null                  -> body "a=true&b=false&c=%3Cnil%3E&d=0"
+#50  the same payload as JSON   -> body {"a":"1","b":{"c":2},"c":null}        (correct)
+#46  pointer "/"                -> the whole document, not the "" member
+#47  LoadArazzoDoc(workflow.arazzo)      -> failed to parse JSON arazzo file: invalid character 'a'
+#47  LoadArazzoDoc(workflow.arazzo.yaml) -> ok, same bytes
+```
+
+**Three things the issues do not say, found while checking:**
+
+1. **The `%v` bug is not only in bodies — STILL OPEN after the #50/#51 fix.** `toStringMap` formats
+   path, query, header AND cookie values with `fmt.Sprintf("%v", val)`, so an object-valued query
+   parameter still becomes `map[c:2]`. The body fix deliberately left it alone: parameters feed four
+   different places and deserve their own change, with the same policy (refuse an object, send a null
+   as empty).
+2. **Three of the proposed tests assert the BUGGY output** (#49, #50, #51) — they pass today and fail
+   once fixed. They are reproductions, not regression tests, and need inverting.
+3. **#46's second half was declined (2026-12-03).** The function also accepts pointers with no leading
+   `/` (`"a"` resolves today). Tightening that is correct per RFC 6901, but it would turn a working
+   document into one that silently returns nothing - and a Selector Object lets a user write the
+   pointer by hand. Every example, test and internal call site already uses a leading `/`, so nothing
+   we ship depends on the leniency; it stays as a kindness to documents we cannot see.
+
+**One caveat on #48:** percent-encoding is right, but it would break any workflow deliberately passing a
+multi-segment value through one `{param}`. Non-standard, but grep the examples before shipping.
+
+**On #47, a correction worth keeping:** the extension's content sniffing (`util/specDetection.ts`) only
+runs AFTER it has decided the file is YAML or JSON by name, so it did not handle `*.arazzo` either —
+the two halves failed differently rather than one being right. Spec §5.8.1.1 (tooling MUST use the
+`arazzo` field) is still the reason the name alone cannot decide.
+
 ### Project-wide example sweep (was Phase 12 step 3)
 
 Every phase ships examples with it, so this is the **gap-filling pass**, not a rewrite. Deliberately

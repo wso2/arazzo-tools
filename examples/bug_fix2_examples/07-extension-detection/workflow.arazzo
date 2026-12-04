@@ -1,0 +1,35 @@
+# Issue #47 — this file is YAML, but its name ends in `.arazzo`, so the CLI parses it as JSON.
+#
+# Before the fix there was no Run button either: VS Code did not treat a bare `.arazzo` file as an
+# Arazzo document, so the extension never even activated for it. See the README.
+#
+# Before:  failed to parse JSON arazzo file: invalid character '#' looking for beginning of value
+#
+# AFTER THE FIX (verified 2026-12-03): it loads, exactly as the identical bytes do when the file is
+# named `*.arazzo.yaml`. A known extension still decides outright (.yaml/.yml -> YAML, .json -> JSON);
+# anything else is decided by the first meaningful character, so a `.arazzo` file holding JSON works
+# too. VS Code now recognises `*.arazzo` as well, so this file gets highlighting and a Run button.
+
+arazzo: 1.1.0
+
+info:
+  title: "#47 - a YAML document named *.arazzo"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ../httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: loadsFine
+    summary: A trivial workflow - the point is whether the FILE parses at all
+    steps:
+      - stepId: ping
+        operationId: echoAnything
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          url: $response.body#/url
+    outputs:
+      url: $steps.ping.outputs.url

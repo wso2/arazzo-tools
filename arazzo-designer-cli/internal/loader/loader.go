@@ -2,6 +2,7 @@
 package loader
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,59 @@ import (
 
 var remoteHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
+// specFormat is one of the two forms an Arazzo document or a source description may take.
+type specFormat string
+
+const (
+	formatYAML specFormat = "YAML"
+	formatJSON specFormat = "JSON"
+)
+
+// formatOf decides how a file should be parsed. A known extension answers outright; anything else -
+// a document named `*.arazzo`, or with no extension at all - is decided by its first meaningful
+// character, because a JSON document can only begin with '{' or '['.
+//
+// The name alone must not decide: the spec identifies an Arazzo document by its `arazzo` field
+// (v1.1.0 5.8.1.1), and both YAML and JSON are allowed. Trusting the extension meant a perfectly
+// good YAML file called `workflow.arazzo` was handed to the JSON parser and rejected with a message
+// about JSON syntax - blaming the document for a decision this code got wrong.
+func formatOf(path string, data []byte) specFormat {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yaml", ".yml":
+		return formatYAML
+	case ".json":
+		return formatJSON
+	}
+	for _, b := range bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) { // a UTF-8 BOM is not content
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '{', '[':
+			// A hint, not proof: a YAML flow mapping also begins with '{', and `{arazzo: 1.1.0}` is
+			// valid YAML but not JSON, because its keys are unquoted. So take the JSON branch only
+			// when the bytes really are JSON. json.Valid reads without writing, so there is no
+			// half-filled destination to undo when it says no.
+			if json.Valid(data) {
+				return formatJSON
+			}
+			return formatYAML
+		default:
+			return formatYAML
+		}
+	}
+	return formatYAML // empty: let the YAML parser report it
+}
+
+// decodeSpec parses data into dest, choosing the format with formatOf. It returns that format so the
+// caller can word its error and, for YAML, normalize the maps it produces.
+func decodeSpec(path string, data []byte, dest interface{}) (specFormat, error) {
+	format := formatOf(path, data)
+	if format == formatJSON {
+		return format, json.Unmarshal(data, dest)
+	}
+	return format, yaml.Unmarshal(data, dest)
+}
+
 // LoadArazzoDoc loads and parses an Arazzo YAML/JSON document from a file path.
 func LoadArazzoDoc(arazzoPath string) (*models.ArazzoDoc, error) {
 	data, err := os.ReadFile(arazzoPath)
@@ -25,15 +79,9 @@ func LoadArazzoDoc(arazzoPath string) (*models.ArazzoDoc, error) {
 	}
 
 	var doc models.ArazzoDoc
-	ext := strings.ToLower(filepath.Ext(arazzoPath))
-	if ext == ".yaml" || ext == ".yml" {
-		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return nil, fmt.Errorf("failed to parse YAML arazzo file: %w", err)
-		}
-	} else {
-		if err := json.Unmarshal(data, &doc); err != nil {
-			return nil, fmt.Errorf("failed to parse JSON arazzo file: %w", err)
-		}
+	format, err := decodeSpec(arazzoPath, data, &doc)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse %s arazzo file: %w", format, err)
 	}
 
 	return &doc, nil
@@ -48,16 +96,12 @@ func LoadArazzoDocRaw(arazzoPath string) (map[string]interface{}, error) {
 	}
 
 	var raw map[string]interface{}
-	ext := strings.ToLower(filepath.Ext(arazzoPath))
-	if ext == ".yaml" || ext == ".yml" {
-		if err := yaml.Unmarshal(data, &raw); err != nil {
-			return nil, fmt.Errorf("failed to parse YAML arazzo file: %w", err)
-		}
+	format, err := decodeSpec(arazzoPath, data, &raw)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse %s arazzo file: %w", format, err)
+	}
+	if format == formatYAML {
 		raw = normalizeYAML(raw).(map[string]interface{})
-	} else {
-		if err := json.Unmarshal(data, &raw); err != nil {
-			return nil, fmt.Errorf("failed to parse JSON arazzo file: %w", err)
-		}
 	}
 
 	return raw, nil
@@ -159,18 +203,13 @@ func loadSpecFile(path string) (interface{}, error) {
 		return nil, fmt.Errorf("failed to read file %s: %w", path, err)
 	}
 
-	ext := strings.ToLower(filepath.Ext(path))
-	if ext == ".yaml" || ext == ".yml" {
-		var result interface{}
-		if err := yaml.Unmarshal(data, &result); err != nil {
-			return nil, fmt.Errorf("failed to parse YAML: %w", err)
-		}
-		return normalizeYAML(result), nil
-	}
-
 	var result interface{}
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON: %w", err)
+	format, err := decodeSpec(path, data, &result)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", format, err)
+	}
+	if format == formatYAML {
+		return normalizeYAML(result), nil
 	}
 	return result, nil
 }

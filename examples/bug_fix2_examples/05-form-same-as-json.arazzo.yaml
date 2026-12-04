@@ -1,0 +1,51 @@
+# CONTROL — not a bug. The same payload as #50 and #51, sent as JSON instead of a form.
+#
+# Run this and compare with 03 and 04. httpbin echoes the JSON body back under "json":
+#
+#   b  ->  {"c": 2}     an object, intact
+#   c  ->  (blank)      a real null - and a null output simply shows as blank, which is the contrast
+#                       with #51, where the same null arrives as the text "<nil>"
+#
+# That is the point: the payload is fine and the JSON path handles it correctly. Only the
+# form-encoding branch of buildRequestBody is broken.
+#
+# This file should keep producing exactly the same output after the fix. If it changes, the fix went
+# too far.
+
+arazzo: 1.1.0
+
+info:
+  title: "control - the same payload as JSON"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: jsonControl
+    summary: POST the same values as JSON, where they survive
+    steps:
+      - stepId: postJson
+        operationId: echoPostedForm
+        requestBody:
+          contentType: application/json
+          payload:
+            a: "1"
+            b:
+              c: 2
+            c: null
+            d:
+              - 1
+              - 2
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          nestedObject: $response.body#/json/b
+          nullField: $response.body#/json/c
+          arrayField: $response.body#/json/d
+    outputs:
+      nestedObject: $steps.postJson.outputs.nestedObject
+      nullField: $steps.postJson.outputs.nullField
+      arrayField: $steps.postJson.outputs.arrayField

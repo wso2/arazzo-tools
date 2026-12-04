@@ -417,8 +417,18 @@ func evaluateJSONPointer(expr string, state *models.ExecutionState, sourceDescs 
 
 // ResolveJSONPointer resolves a JSON pointer path like /path/to/value against data.
 // Exported so other packages can use it (e.g., output extractor, success criteria).
+//
+// Per RFC 6901 only the EMPTY pointer means the whole document. "/" is a one-segment pointer naming
+// the member whose name is the empty string, which JSON allows: in {"": 1, "a": 2} it selects 1.
+// Treating "/" as the root handed back the entire body where one member was asked for - a wrong
+// value with no error. ("/a/" already resolved correctly, since only the exact string "/" was
+// special-cased.)
+//
+// A pointer that does not begin with "/" is not valid per the RFC, but is still accepted here and
+// read as though it did: documents may rely on that leniency, and refusing them would silently
+// return nothing. See "Known Issues" in asyncapi_plan.md.
 func ResolveJSONPointer(data interface{}, pointerPath string) interface{} {
-	if pointerPath == "" || pointerPath == "/" {
+	if pointerPath == "" {
 		return data
 	}
 

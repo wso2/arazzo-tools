@@ -1,0 +1,50 @@
+# Issue #46 — the JSON pointer "/" is treated as the whole document.
+#
+# RFC 6901: "" means the whole document, and "/" means the member whose name is the empty string.
+# The runner treats both as the whole document.
+#
+# Run this workflow and read the two outputs:
+#
+#   output              what you get today                      what it should be
+#   ------------------  --------------------------------------  --------------------------------
+#   pointerSlash        the ENTIRE response body                empty - the body has no "" member
+#   pointerUrl          https://httpbin.org/anything            unchanged by the fix
+#
+# This is the lowest-priority of the seven: it only bites a response that really has a key named "",
+# which is rare. It is here so the behaviour is visible, and so the fix can be checked.
+#
+# AFTER THE FIX (verified 2026-12-03): `pointerSlash` comes back empty - httpbin's response has no
+# member named "" - while `pointerUrl` is unchanged.
+#
+# Only "" (the empty pointer) means the whole document now. "/" is one segment naming the member
+# whose name is the empty string, which JSON allows: in {"": 1, "a": 2} it selects 1.
+#
+# NOT changed, on purpose: a pointer that does not begin with "/" is invalid per the RFC but is still
+# accepted and read as though it did ("data/0/id" works like "/data/0/id"). Rejecting it would make
+# such a document silently return nothing, which is the kind of surprise this branch exists to remove.
+
+arazzo: 1.1.0
+
+info:
+  title: "#46 - JSON pointer /"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: httpbin
+    url: ./httpbin-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: pointerRoot
+    summary: Resolve "/" against a response that has no empty-string key
+    steps:
+      - stepId: fetch
+        operationId: echoAnything
+        successCriteria:
+          - condition: "$statusCode == 200"
+        outputs:
+          pointerSlash: $response.body#/
+          pointerUrl: $response.body#/url
+    outputs:
+      pointerSlash: $steps.fetch.outputs.pointerSlash
+      pointerUrl: $steps.fetch.outputs.pointerUrl
