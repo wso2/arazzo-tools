@@ -199,6 +199,9 @@ func TestCookieValuesSurviveIntact(t *testing.T) {
 		{"an equals sign is legal", "a=b", "a=b"},
 		{"punctuation that is legal", "a-b_c.d~e/f+g", "a-b_c.d~e/f+g"},
 		{"a percent sign on its own", "100%done", "100%done"},
+		// Sent as-is, so on the wire it cannot be told apart from "abc;def" once that is encoded.
+		// Known and accepted: see encodeCookieValue.
+		{"a value that already looks encoded", "abc%3Bdef", "abc%3Bdef"},
 		// Encoded: these used to lose characters silently.
 		{"a semicolon", "abc;def=xyz", "abc%3Bdef=xyz"},
 		{"a double quote", `a"b`, "a%22b"},

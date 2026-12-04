@@ -331,7 +331,7 @@ func compositeShape(v interface{}) string {
 	}
 }
 
-// encodeCookieValue makes a cookie value safe to put in a Cookie header, WITHOUT losing anything.
+// encodeCookieValue makes a cookie value safe to put in a Cookie header without dropping bytes.
 //
 // Cookies share one header, separated by ";", so RFC 6265 bans a few bytes inside a value. Go does
 // not refuse them: net/http DELETES them and sends the request anyway, logging one line. A value of
@@ -346,6 +346,13 @@ func compositeShape(v interface{}) string {
 //
 // A value needing no encoding is returned untouched, '%' included. One that does need it has its
 // '%' encoded too, so the whole value decodes cleanly on the other side.
+//
+// The limit of that: a value written as the literal "abc%3Bdef" is sent as-is and so is
+// indistinguishable on the wire from "abc;def" after encoding. A server that percent-decodes reads
+// both as "abc;def". Encoding every '%' would remove the ambiguity but change values that travel
+// correctly today ("100%done" would become "100%25done"), and refusing the value outright was
+// considered and rejected: the point here is to carry what the document asked for, not to police it.
+// Both alternatives trade a real regression for a corner case, so the ambiguity is accepted.
 func encodeCookieValue(v string) string {
 	needsEncoding := false
 	for i := 0; i < len(v); i++ {
