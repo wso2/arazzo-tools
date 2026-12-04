@@ -142,6 +142,10 @@ workflows:
 const sampleArazzoJSON = `{"arazzo":"1.1.0","info":{"title":"t","version":"1"},
   "sourceDescriptions":[],"workflows":[{"workflowId":"w","steps":[]}]}`
 
+// A YAML flow mapping: it opens with '{' like JSON, but its keys are unquoted, so it is not JSON.
+const sampleArazzoFlowYAML = `{arazzo: 1.1.0, info: {title: t, version: "1"}, ` +
+	`sourceDescriptions: [], workflows: [{workflowId: w, steps: []}]}`
+
 // An Arazzo document may be YAML or JSON, and the spec identifies it by its `arazzo` field rather
 // than its file name. A known extension still decides outright; anything else - `*.arazzo`, or no
 // extension at all - is read from the content. Before this, a YAML file named `workflow.arazzo` went
@@ -161,6 +165,9 @@ func TestLoadArazzoDocChoosesFormatByNameThenContent(t *testing.T) {
 		{"yaml content with no extension", "flow", sampleArazzoYAML},
 		{"json content with no extension", "other", sampleArazzoJSON},
 		{"json content behind an unrelated extension", "flow.txt", sampleArazzoJSON},
+		// Opens with '{' but is YAML: the first character alone would send it to the wrong parser.
+		{"yaml flow style in a .arazzo file", "flow-style.arazzo", sampleArazzoFlowYAML},
+		{"yaml flow style with no extension", "flow-style", sampleArazzoFlowYAML},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

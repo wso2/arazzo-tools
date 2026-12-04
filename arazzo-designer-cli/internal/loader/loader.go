@@ -46,7 +46,14 @@ func formatOf(path string, data []byte) specFormat {
 		case ' ', '\t', '\r', '\n':
 			continue
 		case '{', '[':
-			return formatJSON
+			// A hint, not proof: a YAML flow mapping also begins with '{', and `{arazzo: 1.1.0}` is
+			// valid YAML but not JSON, because its keys are unquoted. So take the JSON branch only
+			// when the bytes really are JSON. json.Valid reads without writing, so there is no
+			// half-filled destination to undo when it says no.
+			if json.Valid(data) {
+				return formatJSON
+			}
+			return formatYAML
 		default:
 			return formatYAML
 		}
