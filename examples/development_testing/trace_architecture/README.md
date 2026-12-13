@@ -70,7 +70,7 @@ docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
 ```
 
 ```bash
-arazzo-designer-cli serve -f examples/trace_architecture/02-nested.arazzo.yaml -p 8080 --otlp-endpoint http://localhost:4318
+arazzo-designer-cli serve -f examples/development_testing/trace_architecture/02-nested.arazzo.yaml -p 8080 --otlp-endpoint http://localhost:4318
 ```
 
 ```bash
