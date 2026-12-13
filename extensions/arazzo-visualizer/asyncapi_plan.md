@@ -62,8 +62,8 @@ Legend: ✅ done · 🟡 partial · ❌ not started
   - **Empty `successCriteria` rejected** (`:326`).
   - `validateActionParameters` — `in` MUST NOT be used on action params (`:602`, called `:340`/`:347`).
   - `validateComponentKeys` — `^[a-zA-Z0-9\.\-_]+$` (`:444`).
-- Syntax highlighting (`arazzo.tmLanguage.json`) highlights the new keywords (per `examples/async_test/README.md`).
-- Test fixtures exist: [examples/async_test/](../../examples/async_test) (`v110-openapi-new-fields`, `v110-asyncapi-channel`, `v101-backward-compat`, `invalid-v110`).
+- Syntax highlighting (`arazzo.tmLanguage.json`) highlights the new keywords (per `examples/development_testing/async_test/README.md`).
+- Test fixtures exist: [examples/development_testing/async_test/](../../examples/development_testing/async_test) (`v110-openapi-new-fields`, `v110-asyncapi-channel`, `v101-backward-compat`, `invalid-v110`).
 
 **Phase 1 & 2 verification pass (completed 2026-06-13).** A full correctness audit was run and
 the gaps it found were fixed:
@@ -154,7 +154,7 @@ Verification tasks (no new modeling expected):
 - Confirm `1.0.0`/`1.0.1` fixtures still parse and the `invalid-v110` fixture still fails.
 - Confirm a step with two of `operationId`/`operationPath`/`channelPath`/`workflowId` is rejected.
 
-Exit check: a v1.1.0 file opens without breakage (already true via `examples/async_test`).
+Exit check: a v1.1.0 file opens without breakage (already true via `examples/development_testing/async_test`).
 
 ### Phase 2: LSP Authoring Support — ✅ DONE (verify + close minor gaps)
 
@@ -209,7 +209,7 @@ the injected-resolver pattern in Phases 9 and 10.
 - Two known blind spots remain, tracked under Known Issues below ("two remaining LSP validation blind
   spots"). Both are missed detections, not false alarms.
 
-Verification tests (most already exist under `examples/async_test`): bad `$self` (fragment),
+Verification tests (most already exist under `examples/development_testing/async_test`): bad `$self` (fragment),
 bad `action`, negative `timeout`, invalid source `type`, duplicate target selectors,
 empty `successCriteria`, action-param with `in`, `dependsOn` cross-workflow form.
 
@@ -498,7 +498,7 @@ and failed does not satisfy the gate; neither does one that was skipped.
 | form | runtime behaviour |
 |---|---|
 | bare `stepId` (same workflow) | full gate — the step must be `StepStatusSuccess` |
-| `$workflows.<wfId>.steps.<stepId>` | the workflow must have run **as a dependency** (its per-step statuses recorded) **and** that specific step must have succeeded. Only a workflow listed **directly** in the enclosing workflow's `dependsOn` is recorded, so since 2026-12-07 the LSP reports a **warning** on the step when it is not listed (or when `<wfId>` is the step's own workflow — use the bare `stepId`). The spec does not require the listing itself; it follows from step deps never triggering anything (§5.8.5.1). Example: [phase7/09](../../examples/async_test/phase7/09-cross-workflow-missing-workflow-dependson.arazzo.yaml) |
+| `$workflows.<wfId>.steps.<stepId>` | the workflow must have run **as a dependency** (its per-step statuses recorded) **and** that specific step must have succeeded. Only a workflow listed **directly** in the enclosing workflow's `dependsOn` is recorded, so since 2026-12-07 the LSP reports a **warning** on the step when it is not listed (or when `<wfId>` is the step's own workflow — use the bare `stepId`). The spec does not require the listing itself; it follows from step deps never triggering anything (§5.8.5.1). Example: [phase7/09](../../examples/development_testing/async_test/phase7/09-cross-workflow-missing-workflow-dependson.arazzo.yaml) |
 | `$sourceDescriptions.<name>.<wfId>.steps.<stepId>` | **form-validated only** — hard error at runtime: *cross-document step dependencies are not yet supported* |
 
 **Rules — every unmet gate is a HARD ERROR, never a wait and never a skip:**
@@ -518,7 +518,7 @@ a workflow is a separate entry point that must be run to complete — so it **do
 referenced workflows, collects their outputs into `$dependencies.<wfId>.*`, and fails clearly on a
 failed or unknown dependency. Both were kept as-is; only the missing cycle guard was added.
 
-**Examples**: [examples/async_test/phase7/](../../examples/async_test/phase7) 01–08 (gate satisfied/unmet, workflow dep, step & workflow cycles, cross-workflow dep, cross-workflow specific-step-ran vs step-skipped-by-goto). Unit tests: `runner_phase7_test.go`, `validator_test.go`.
+**Examples**: [examples/development_testing/async_test/phase7/](../../examples/development_testing/async_test/phase7) 01–08 (gate satisfied/unmet, workflow dep, step & workflow cycles, cross-workflow dep, cross-workflow specific-step-ran vs step-skipped-by-goto). Unit tests: `runner_phase7_test.go`, `validator_test.go`.
 
 **Limits / deferred:**
 - **The async wait branch is designed but not wired.** The intent is that if a prerequisite *started
@@ -652,7 +652,7 @@ The **`operationId`/`action` mismatch** diagnostic was originally deferred out o
 needs cross-source resolution the validator could not do — it lands in Phase 9 via the injected
 step-action resolver.
 
-Tests: AsyncAPI source loads ✅; op/channel indexed ✅; **all three targeting forms** navigate to the right file+line in **both source-reference spellings** ✅; hover matches the click target for every form ✅; navigation stays scoped to declared sources ✅; `$self`-aware resolution matches the runner ✅; per-document registry records declared/resolved types, splits async vs REST, flags type mismatches, and is dropped on close ✅; save re-indexes declared sources ✅; channelPath-without-action errors ✅; targeting validation ✅; async metadata + Step Type shown in the properties panel ✅; graph rendering otherwise unchanged ✅. Examples: [examples/async_test/phase8/](../../examples/async_test/phase8) (01 panel/nav, 02 operationId, 03 async validation, **04 every targeting form × both spellings, 05 targeting validation**) — 04 and 05 are also test fixtures, so the shipped examples are verified to behave exactly as their headers claim.
+Tests: AsyncAPI source loads ✅; op/channel indexed ✅; **all three targeting forms** navigate to the right file+line in **both source-reference spellings** ✅; hover matches the click target for every form ✅; navigation stays scoped to declared sources ✅; `$self`-aware resolution matches the runner ✅; per-document registry records declared/resolved types, splits async vs REST, flags type mismatches, and is dropped on close ✅; save re-indexes declared sources ✅; channelPath-without-action errors ✅; targeting validation ✅; async metadata + Step Type shown in the properties panel ✅; graph rendering otherwise unchanged ✅. Examples: [examples/development_testing/async_test/phase8/](../../examples/development_testing/async_test/phase8) (01 panel/nav, 02 operationId, 03 async validation, **04 every targeting form × both spellings, 05 targeting validation**) — 04 and 05 are also test fixtures, so the shipped examples are verified to behave exactly as their headers claim.
 
 **Limits / deferred:**
 - **A whole `channelPath` value is not one clickable link** — it needs a DocumentLink provider.
@@ -739,7 +739,7 @@ collects `message` spans alongside `http` ones and renders them with the same ca
 ([LogsTab.tsx](arazzo-designer-visualizer/src/views/WorkflowView/LogsTab.tsx) `MessagePairCard`).
 
 Existing run telemetry drives the node red/green (received → success, timed out → failure). Examples
-[examples/async_test/phase9/](../../examples/async_test/phase9) 01–09 all behave as documented (5 pass,
+[examples/development_testing/async_test/phase9/](../../examples/development_testing/async_test/phase9) 01–09 all behave as documented (5 pass,
 4 fail on purpose; `02` and `08` need their documented `$inputs`).
 
 **Limits / deferred:**
@@ -874,7 +874,7 @@ staying on the HTTP path). LSP: `navigation` covers declared/`$ref`'d/absent con
 operation→channel link; `validator` covers both diagnostics incl. severity and normalization; and
 `server/contenttype_test.go` drives the **real server resolvers end-to-end**, which is what exposed the
 indexing race below. Examples cover **every scenario**:
-[examples/async_test/phase10_serialization/](../../examples/async_test/phase10_serialization) — 01
+[examples/development_testing/async_test/phase10_serialization/](../../examples/development_testing/async_test/phase10_serialization) — 01
 text/plain, 02 JSON default, 03 unsupported-content-type (fails), 04 protobuf-stub (fails), 05
 avro-stub (fails), 06 content-type normalization (`+json` suffix + `; charset` params → JSON), **07 the
 AsyncAPI document deciding the format for a step that declares none** (two channels, two formats, one
@@ -1109,7 +1109,7 @@ broker.hivemq.com), so CI never depends on public infrastructure. Correlation lo
 pre-subscription add 13 and 6 more (`correlation_location_test.go`, `prewarm_test.go`), plus 2 driving
 the real LSP server — 31 across both modules, all offline.
 
-**Examples** — [examples/async_test/phase11/phase11_common/](../../examples/async_test/phase11/phase11_common). Unusually, the network
+**Examples** — [examples/development_testing/async_test/phase11/phase11_common/](../../examples/development_testing/async_test/phase11/phase11_common). Unusually, the network
 ones run against the **real public internet**; all ten were re-verified after the Phase-10 restack.
 
 | file | shows | expected |
@@ -1197,7 +1197,7 @@ no subscriber) and asserts BOTH halves — a message published before the receiv
 pre-subscription and captured with it — plus send-only exclusion, every targeting form, per-channel
 de-duplication, and that a refusing adapter is survived rather than fatal. Four of the five fail when
 the feature is disabled, so they are not vacuous.
-**Examples:** [examples/async_test/phase11/phase11_prewarm/](../../examples/async_test/phase11/phase11_prewarm) — 01
+**Examples:** [examples/development_testing/async_test/phase11/phase11_prewarm/](../../examples/development_testing/async_test/phase11/phase11_prewarm) — 01
 channels listed before step 1 (one not touched until the last step), 02 a send-only channel skipped
 even though step 1 publishes to it, 03 all three targeting forms collapsing to one subscription, 04 an
 unreachable broker warning first and the step failing second. All in-memory, so all offline — and note
@@ -1295,7 +1295,7 @@ that a declared location rejects, both fallback false positives, a declared loca
 and a payload location decoding raw bytes (plus missing-decoder). LSP: `server/correlation_test.go`
 drives the real server resolvers end-to-end across every targeting form and both `$ref` shapes, and the
 diagnostic was verified to FAIL when the check is disabled rather than passing vacuously.
-**Examples:** [examples/async_test/phase11/phase11_correlation/](../../examples/async_test/phase11/phase11_correlation) —
+**Examples:** [examples/development_testing/async_test/phase11/phase11_correlation/](../../examples/development_testing/async_test/phase11/phase11_correlation) —
 01 declared location (`matched = "42"`, the real order), **02 the byte-for-byte same workflow on a
 channel declaring nothing, which returns `"99"` — the decoy**, and 03 a location two `$ref`s away
 pointing into the payload. All in-memory: no broker, no network.
@@ -1429,7 +1429,7 @@ To keep the description and the run from ever disagreeing, `executor` gained two
 points used by both: `TransportForProtocol` / `TransportForSource` (the ONE protocol table, which
 `adapterFor` now switches on) and `ResolveAsyncTarget` (the resolver, split out of the StepExecutor
 method). Examples and a walkthrough live in
-[examples/async_test/phase12/step1_workflowInfo/](../../examples/async_test/phase12/step1_workflowInfo/README.md).
+[examples/development_testing/async_test/phase12/step1_workflowInfo/](../../examples/development_testing/async_test/phase12/step1_workflowInfo/README.md).
 
 > **Only the MCP `get_workflow_details` tool calls this** — there is no CLI subcommand for it, and
 > the visualizer never touches it (the graph parses the Arazzo file itself, via `arazzo/getModel`).
@@ -1535,7 +1535,7 @@ is missing.
   400 response is marshalled and checked key-by-key for the absence of `error_class` and the presence
   of everything that was there before.
 - One example per class in
-  [step2_errorLabels/](../../examples/async_test/phase12/step2_errorLabels/README.md), plus a
+  [step2_errorLabels/](../../examples/development_testing/async_test/phase12/step2_errorLabels/README.md), plus a
   succeeding workflow as the regression check — eleven in all, none needing the internet.
 
 > **Why `listTool` was dropped.** The stated benefit — telling REST-only from event-driven "without a
@@ -1559,8 +1559,8 @@ mid-flight:
   The fewer times that set is written, the fewer times it goes stale.
 
 Each phase still ships its own examples with it — Phase 12's own are in
-[step1_workflowInfo/](../../examples/async_test/phase12/step1_workflowInfo/README.md) and
-[step2_errorLabels/](../../examples/async_test/phase12/step2_errorLabels/README.md). What moved is
+[step1_workflowInfo/](../../examples/development_testing/async_test/phase12/step1_workflowInfo/README.md) and
+[step2_errorLabels/](../../examples/development_testing/async_test/phase12/step2_errorLabels/README.md). What moved is
 the **project-wide** sweep and the single user-facing page.
 
 #### Tests / acceptance — all met
@@ -1608,7 +1608,7 @@ styling, source badges, `dependsOn` edges, a separate blocked colour):
   belonging to an AsyncAPI document. The old derivation remains as the fallback for what the server
   cannot resolve (a remote source, an unindexed file, an operation nothing owns), and an unresolved
   step is left unannotated rather than guessed at.
-  > Demonstrated by [`phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml`](../../examples/async_test/phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml):
+  > Demonstrated by [`phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml`](../../examples/development_testing/async_test/phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml):
   > its `placeOrder` and `alsoEmit` steps are written identically — a bare `operationId`, no source
   > named — and resolve to `openapi` and `asyncapi` respectively, which is exactly the shape the old
   > panel got wrong (2+ sources, so it fell back to `OpenAPI` for both). Open it and read *Step Type*
@@ -1701,12 +1701,12 @@ visible for the first time.
   step whose kind is unknown keeps the arrow.
 - ✅ Both Go modules build, vet and test clean; the visualizer type-checks and bundles.
 - ✅ All four visual checks above were done by hand in the Extension Development Host (2026-09-17).
-- **Examples:** [`examples/async_test/phase13/`](../../examples/async_test/phase13/README.md) — three
+- **Examples:** [`examples/development_testing/async_test/phase13/`](../../examples/development_testing/async_test/phase13/README.md) — three
   hover scenarios (one dependency; several and chained; async with a cross-workflow reference) and three
   red-dash scenarios (prerequisite failed; prerequisite skipped by `goto`; async prerequisite timed out),
   all against real endpoints (Toolshop, WebSocket echo). Each was run end-to-end and produced the step
   outcomes its header documents; none raises an editor error or warning. The README also covers the
-  icons, pointing at [`phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml`](../../examples/async_test/phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml)
+  icons, pointing at [`phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml`](../../examples/development_testing/async_test/phase12/step1_workflowInfo/05-mixed-steps.arazzo.yaml)
   for all three logos on one graph.
 
 ### Phase 14 (FINAL): Non-Blocking Async Steps — ❌ NOT STARTED
@@ -1914,7 +1914,7 @@ Seven issues filed against `main` @ `fb577d1` by an outside contributor, who off
 Checked against the code on 2026-11-21: **every claim reproduces.** #46 (half), #47, #48, #49, #50
 and #51 are fixed (see the table). **#45 is declined:** the MCP Playground's `openMcpPlayground` has
 no caller anywhere and the feature was removed from the plugin, so the code is dead and the bug is
-unreachable - the right fix is deleting it, not repairing it. Runnable reproductions for all of them live in `examples/bug_fix2_examples/`. Listed
+unreachable - the right fix is deleting it, not repairing it. Runnable reproductions for all of them live in `examples/development_testing/bug_fix2_examples/`. Listed
 worst first; the line numbers are from that check, so re-confirm before editing.
 
 | # | what is wrong | where | impact |
@@ -2084,7 +2084,7 @@ channelPath: localBus#/channels/nosuchchannel
 
 gets no squiggle — `localBus` is a real, correctly typed source, and the missing channel is only
 discovered when the workflow runs (as `target_unresolved`, see
-[step2_errorLabels/06](../../examples/async_test/phase12/step2_errorLabels/06-target-unresolved.arazzo.yaml)).
+[step2_errorLabels/06](../../examples/development_testing/async_test/phase12/step2_errorLabels/06-target-unresolved.arazzo.yaml)).
 
 The lookup this needs already exists: `lookupChannelInSources`
 ([definition.go](arazzo-designer-lsp/server/definition.go)) powers Go-to-Definition and hover on
