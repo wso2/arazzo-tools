@@ -2,6 +2,7 @@
 package executor
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"regexp"
@@ -70,13 +71,13 @@ func (sc *SuccessCriteriaChecker) CheckSuccessCriteria(step map[string]interface
 		// or map[string]interface{} for regex/simple.
 		criterionContext := context
 		var criterionContextRaw interface{} = context
-		if ctxExpr, ok := criterion["context"].(string); ok && ctxExpr != "" {
+		ctxExpr, hasContext := criterion["context"].(string)
+		hasContext = hasContext && ctxExpr != ""
+		if hasContext {
 			ctxVal := evaluator.EvaluateExpression(ctxExpr, state, sc.SourceDescriptions, context)
-			if ctxVal != nil {
-				criterionContextRaw = ctxVal
-				if m, ok := ctxVal.(map[string]interface{}); ok {
-					criterionContext = m
-				}
+			criterionContextRaw = ctxVal
+			if m, ok := ctxVal.(map[string]interface{}); ok {
+				criterionContext = m
 			}
 		}
 
@@ -89,22 +90,30 @@ func (sc *SuccessCriteriaChecker) CheckSuccessCriteria(step map[string]interface
 			}
 
 		case "regex":
-			if criterionContext == nil || condition == "" {
+			if condition == "" {
 				return false
 			}
-			// Use the criterion context as the string to match
-			var ctxStr string
-			if s, ok := criterionContext["body"].(string); ok {
-				ctxStr = s
-			} else {
-				ctxStr = fmt.Sprintf("%v", criterionContext)
+			// The pattern is matched against the value the criterion's `context` expression
+			// selects (Criterion Object, Regex Conditions); a context that resolves to
+			// nothing fails the criterion. Without a context expression the response body
+			// is matched, which is what earlier versions of the runner did.
+			var subject string
+			switch {
+			case hasContext:
+				if criterionContextRaw == nil {
+					log.Printf("Regex criterion context %q resolved to nothing: %s", ctxExpr, condition)
+					return false
+				}
+				subject = criterionSubjectText(criterionContextRaw)
+			default:
+				subject = criterionSubjectText(criterionContext["body"])
 			}
 			re, err := regexp.Compile(condition)
 			if err != nil {
 				log.Printf("Invalid regex pattern: %s", condition)
 				return false
 			}
-			if !re.MatchString(ctxStr) {
+			if !re.MatchString(subject) {
 				log.Printf("Regex criterion failed: %s", condition)
 				return false
 			}
@@ -127,4 +136,17 @@ func (sc *SuccessCriteriaChecker) CheckSuccessCriteria(step map[string]interface
 
 	// All criteria passed
 	return true
+}
+
+// criterionSubjectText renders a criterion's context value as the text a regex is matched
+// against: a string as itself, and anything structured as JSON so a pattern can target the
+// document the step returned instead of Go's rendering of a map.
+func criterionSubjectText(v interface{}) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if b, err := json.Marshal(v); err == nil {
+		return string(b)
+	}
+	return fmt.Sprintf("%v", v)
 }

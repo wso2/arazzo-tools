@@ -227,7 +227,7 @@ func (ah *ActionHandler) checkActionCriteria(criteria []interface{}, state *mode
 				return false
 			}
 		case "regex":
-			ctxStr := fmt.Sprintf("%v", criterionContextRaw)
+			ctxStr := criterionSubjectText(criterionContextRaw)
 			re, err := regexp.Compile(condition)
 			if err != nil {
 				log.Printf("Invalid regex pattern in action: %s", condition)
