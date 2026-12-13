@@ -2,7 +2,7 @@
 # relative source url below is found at ./specs/toolshop.openapi.yaml. Needs internet.
 
 arazzo: 1.1.0
-$self: specs/09-self-and-source-locations.arazzo.yaml
+$self: specs/12-self-and-source-locations.arazzo.yaml
 
 info:
   title: $self and source locations
