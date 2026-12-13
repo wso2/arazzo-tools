@@ -1,4 +1,4 @@
-# The same send-and-receive as example 10, over real network brokers: MQTT (public HiveMQ broker) and a
+# The same send-and-receive as example 13, over real network brokers: MQTT (public HiveMQ broker) and a
 # WebSocket echo server. The AsyncAPI documents' servers choose the broker. Needs internet.
 
 arazzo: 1.1.0

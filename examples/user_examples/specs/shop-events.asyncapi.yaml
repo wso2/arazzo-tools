@@ -25,7 +25,7 @@ channels:
               type: string
             quantity:
               type: integer
-  # Declares no content type at all. Only used by 15-editor-checks.
+  # Declares no content type at all. Only used by 18-editor-checks.
   drafts:
     address: shop/drafts
 operations:
