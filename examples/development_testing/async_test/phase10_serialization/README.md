@@ -21,7 +21,7 @@ carry no format label at all, which is why the AsyncAPI document is what tells t
 the bytes a real broker delivers. Steps 2–3 follow AsyncAPI's own precedence (*"When omitted, the value
 MUST be the one specified on the defaultContentType field"*).
 
-Supported serializers (see [serializer.go](../../../arazzo-designer-cli/internal/runner/executor/serializer.go)):
+Supported serializers (see [serializer.go](../../../../arazzo-designer-cli/internal/runner/executor/serializer.go)):
 
 | content type | serializer | notes |
 |---|---|---|
@@ -62,20 +62,20 @@ no content type at all and the AsyncAPI declaration is the only thing that says 
 Via the CLI test runner (`test_runner <file> <workflowId> [input-json]`):
 
 ```sh
-test_runner examples/async_test/phase10_serialization/01-text-plain.arazzo.yaml textFlow
-test_runner examples/async_test/phase10_serialization/02-json-default.arazzo.yaml jsonFlow
-test_runner examples/async_test/phase10_serialization/03-unsupported-contenttype.arazzo.yaml badFlow      # fails on purpose
-test_runner examples/async_test/phase10_serialization/04-protobuf-stub.arazzo.yaml protoFlow              # fails on purpose
-test_runner examples/async_test/phase10_serialization/05-avro-stub.arazzo.yaml avroFlow                   # fails on purpose
-test_runner examples/async_test/phase10_serialization/06-contenttype-normalization.arazzo.yaml suffixFlow
-test_runner examples/async_test/phase10_serialization/06-contenttype-normalization.arazzo.yaml paramsFlow
-test_runner examples/async_test/phase10_serialization/07-declared-contenttype.arazzo.yaml declaredFlow
-test_runner examples/async_test/phase10_serialization/08-ref-and-operationpath.arazzo.yaml auditFlow
-test_runner examples/async_test/phase10_serialization/09-contenttype-mismatch.arazzo.yaml mismatchFlow
-test_runner examples/async_test/phase10_serialization/10-default-contenttype.arazzo.yaml defaultsFlow
-test_runner examples/async_test/phase10_serialization/11-structured-payload-as-text.arazzo.yaml badTextFlow  # fails on purpose
-test_runner examples/async_test/phase10_serialization/12-targeting-forms.arazzo.yaml formsFlow
-test_runner examples/async_test/phase10_serialization/13-ambiguous-channel.arazzo.yaml ambiguousFlow
+test_runner examples/development_testing/async_test/phase10_serialization/01-text-plain.arazzo.yaml textFlow
+test_runner examples/development_testing/async_test/phase10_serialization/02-json-default.arazzo.yaml jsonFlow
+test_runner examples/development_testing/async_test/phase10_serialization/03-unsupported-contenttype.arazzo.yaml badFlow      # fails on purpose
+test_runner examples/development_testing/async_test/phase10_serialization/04-protobuf-stub.arazzo.yaml protoFlow              # fails on purpose
+test_runner examples/development_testing/async_test/phase10_serialization/05-avro-stub.arazzo.yaml avroFlow                   # fails on purpose
+test_runner examples/development_testing/async_test/phase10_serialization/06-contenttype-normalization.arazzo.yaml suffixFlow
+test_runner examples/development_testing/async_test/phase10_serialization/06-contenttype-normalization.arazzo.yaml paramsFlow
+test_runner examples/development_testing/async_test/phase10_serialization/07-declared-contenttype.arazzo.yaml declaredFlow
+test_runner examples/development_testing/async_test/phase10_serialization/08-ref-and-operationpath.arazzo.yaml auditFlow
+test_runner examples/development_testing/async_test/phase10_serialization/09-contenttype-mismatch.arazzo.yaml mismatchFlow
+test_runner examples/development_testing/async_test/phase10_serialization/10-default-contenttype.arazzo.yaml defaultsFlow
+test_runner examples/development_testing/async_test/phase10_serialization/11-structured-payload-as-text.arazzo.yaml badTextFlow  # fails on purpose
+test_runner examples/development_testing/async_test/phase10_serialization/12-targeting-forms.arazzo.yaml formsFlow
+test_runner examples/development_testing/async_test/phase10_serialization/13-ambiguous-channel.arazzo.yaml ambiguousFlow
 ```
 
 The four ❌ workflows (`badFlow`, `protoFlow`, `avroFlow`, `badTextFlow`) are meant to end in error —

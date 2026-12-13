@@ -22,15 +22,15 @@ Phase 9 makes AsyncAPI steps **actually execute**: `action: send` publishes a me
 Via the CLI test runner (`test_runner <file> <workflowId> [input-json]`):
 
 ```sh
-test_runner examples/async_test/phase9/01-send-receive.arazzo.yaml roundTrip
-test_runner examples/async_test/phase9/02-correlation.arazzo.yaml correlate '{"wantOrder":"ORD-B"}'
-test_runner examples/async_test/phase9/03-operationid-async.arazzo.yaml byOperationId
-test_runner examples/async_test/phase9/04-receive-timeout.arazzo.yaml timeoutFlow          # fails on purpose
-test_runner examples/async_test/phase9/05-channelpath-no-action.arazzo.yaml badFlow        # fails on purpose
-test_runner examples/async_test/phase9/06-criteria-failure.arazzo.yaml mismatchFlow        # fails on purpose
-test_runner examples/async_test/phase9/07-action-mismatch.arazzo.yaml mismatchWins
-test_runner examples/async_test/phase9/08-send-outputs-correlation.arazzo.yaml sendOutputs '{"orderId":"ORD-B"}'
-test_runner examples/async_test/phase9/09-send-criteria-failure.arazzo.yaml badSend         # fails on purpose
+test_runner examples/development_testing/async_test/phase9/01-send-receive.arazzo.yaml roundTrip
+test_runner examples/development_testing/async_test/phase9/02-correlation.arazzo.yaml correlate '{"wantOrder":"ORD-B"}'
+test_runner examples/development_testing/async_test/phase9/03-operationid-async.arazzo.yaml byOperationId
+test_runner examples/development_testing/async_test/phase9/04-receive-timeout.arazzo.yaml timeoutFlow          # fails on purpose
+test_runner examples/development_testing/async_test/phase9/05-channelpath-no-action.arazzo.yaml badFlow        # fails on purpose
+test_runner examples/development_testing/async_test/phase9/06-criteria-failure.arazzo.yaml mismatchFlow        # fails on purpose
+test_runner examples/development_testing/async_test/phase9/07-action-mismatch.arazzo.yaml mismatchWins
+test_runner examples/development_testing/async_test/phase9/08-send-outputs-correlation.arazzo.yaml sendOutputs '{"orderId":"ORD-B"}'
+test_runner examples/development_testing/async_test/phase9/09-send-criteria-failure.arazzo.yaml badSend         # fails on purpose
 ```
 
 The four ❌ workflows are meant to end in error — that error **is** the expected outcome (timeout /

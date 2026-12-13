@@ -3,7 +3,7 @@
 Phase 12 surfaces what phases 8–11 built. Nothing new *runs* here; the runner is unchanged. What
 changed is what the tool can **tell you about a workflow before running it**.
 
-`GetWorkflowDetails` ([runner.go](../../../../arazzo-designer-cli/internal/runner/runner.go)) was
+`GetWorkflowDetails` ([runner.go](../../../../../arazzo-designer-cli/internal/runner/runner.go)) was
 written when every step was a REST call, and reported exactly five keys per step — `stepId`,
 `operationId`, `operationPath`, `workflowId`, `description`. For an event-driven step that meant five
 nulls: the fields that make it async were never read, and the facts that matter most aren't written
@@ -65,7 +65,7 @@ subcommand for it, so you reach it through the server.
 Same server, no editor. Start it on a port you choose:
 
 ```bash
-arazzo-designer-cli serve -f examples/async_test/phase12/step1_workflowInfo/02-targeting-forms.arazzo.yaml -p 8791
+arazzo-designer-cli serve -f examples/development_testing/async_test/phase12/step1_workflowInfo/02-targeting-forms.arazzo.yaml -p 8791
 ```
 
 Then do the MCP handshake — `SID` is the `Mcp-Session-Id` response header of the `initialize` call:

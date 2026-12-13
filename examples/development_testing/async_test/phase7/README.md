@@ -26,7 +26,7 @@ passing ones (the failing ones are caught before any HTTP call).
 ## How to run / verify
 
 Open a file in VS Code with the Arazzo extension and run the workflow (the same way as the other
-`examples/async_test/*` folders). No inputs are needed for any of these.
+`examples/development_testing/async_test/*` folders). No inputs are needed for any of these.
 
 - **Passing (✅):** `01`, `03` (run `mainFlow`), `06` / `07` (run `consumer`) → the workflow completes.
 - **Failing on purpose (❌):** `02`, `04`, `05`, `08` (run `consumer`) → the run ends in an error with

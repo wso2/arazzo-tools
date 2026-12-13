@@ -11,7 +11,7 @@
 # order-events.asyncapi.yaml. This file is valid — the LSP shows NO diagnostics.
 #
 # NOTE: this is a Phase 8 example — it exercises the LSP (navigation, validation) and the visualizer
-# properties panel only. Async send/receive EXECUTION is Phase 9; see examples/async_test/phase9/ for
+# properties panel only. Async send/receive EXECUTION is Phase 9; see examples/development_testing/async_test/phase9/ for
 # workflows that actually run.
 
 arazzo: 1.1.0

@@ -5,12 +5,12 @@ decides which adapter a step runs on:
 
 | `servers.<name>.protocol` | adapter | connects to |
 |---|---|---|
-| `ws` / `wss` | WebSocket ([adapter_ws.go](../../../../arazzo-designer-cli/internal/runner/executor/adapter_ws.go)) | `ws(s)://<host>/<channel address>` |
-| `mqtt` / `mqtts` | MQTT ([adapter_mqtt.go](../../../../arazzo-designer-cli/internal/runner/executor/adapter_mqtt.go)) | `tcp://<host>:1883` / `ssl://<host>:8883` (channel address = topic) |
+| `ws` / `wss` | WebSocket ([adapter_ws.go](../../../../../arazzo-designer-cli/internal/runner/executor/adapter_ws.go)) | `ws(s)://<host>/<channel address>` |
+| `mqtt` / `mqtts` | MQTT ([adapter_mqtt.go](../../../../../arazzo-designer-cli/internal/runner/executor/adapter_mqtt.go)) | `tcp://<host>:1883` / `ssl://<host>:8883` (channel address = topic) |
 | *(no `servers` section)* | in-memory (Phase 9) | nothing — in-process queues, for tests/local runs |
 | `kafka` | — | **clear "not yet supported" error** (future phase, with Avro/Protobuf) |
 
-Selection lives in [adapter_select.go](../../../../arazzo-designer-cli/internal/runner/executor/adapter_select.go);
+Selection lives in [adapter_select.go](../../../../../arazzo-designer-cli/internal/runner/executor/adapter_select.go);
 adapters are cached per `protocol://host` so all steps against one broker share a connection. On
 receive, bytes are decoded using the channel's declared message `contentType` (transports don't
 carry one), defaulting to JSON — the Phase 10 serializer layer doing its real job.
@@ -39,16 +39,16 @@ workflows are meant to end in error — that error **is** the expected outcome.
 Via the CLI test runner (`test_runner <file> <workflowId> [input-json]`):
 
 ```
-test_runner examples/async_test/phase11/phase11_common/01-mqtt-roundtrip.arazzo.yaml mqttRoundTrip '{"token":"demo-42"}'
-test_runner examples/async_test/phase11/phase11_common/02-ws-echo.arazzo.yaml wsEcho '{"token":"demo-7"}'
-test_runner examples/async_test/phase11/phase11_common/03-kafka-unsupported.arazzo.yaml kafkaFlow          # fails on purpose
-test_runner examples/async_test/phase11/phase11_common/04-mqtt-operationid.arazzo.yaml byOperation '{"token":"op-33"}'
-test_runner examples/async_test/phase11/phase11_common/05-mqtt-timeout.arazzo.yaml mqttTimeout             # fails on purpose
-test_runner examples/async_test/phase11/phase11_common/06-mqtt-text-plain.arazzo.yaml textAlert '{"token":"txt-8"}'
-test_runner examples/async_test/phase11/phase11_common/07-mqtts-tls.arazzo.yaml mqttsRoundTrip '{"token":"tls-5"}'
-test_runner examples/async_test/phase11/phase11_common/08-ws-timeout.arazzo.yaml wsTimeout '{"token":"no-echo-7b21e"}'   # fails on purpose
-test_runner examples/async_test/phase11/phase11_common/09-unknown-protocol.arazzo.yaml amqpFlow            # fails on purpose
-test_runner examples/async_test/phase11/phase11_common/10-inmemory-fallback.arazzo.yaml localFlow
+test_runner examples/development_testing/async_test/phase11/phase11_common/01-mqtt-roundtrip.arazzo.yaml mqttRoundTrip '{"token":"demo-42"}'
+test_runner examples/development_testing/async_test/phase11/phase11_common/02-ws-echo.arazzo.yaml wsEcho '{"token":"demo-7"}'
+test_runner examples/development_testing/async_test/phase11/phase11_common/03-kafka-unsupported.arazzo.yaml kafkaFlow          # fails on purpose
+test_runner examples/development_testing/async_test/phase11/phase11_common/04-mqtt-operationid.arazzo.yaml byOperation '{"token":"op-33"}'
+test_runner examples/development_testing/async_test/phase11/phase11_common/05-mqtt-timeout.arazzo.yaml mqttTimeout             # fails on purpose
+test_runner examples/development_testing/async_test/phase11/phase11_common/06-mqtt-text-plain.arazzo.yaml textAlert '{"token":"txt-8"}'
+test_runner examples/development_testing/async_test/phase11/phase11_common/07-mqtts-tls.arazzo.yaml mqttsRoundTrip '{"token":"tls-5"}'
+test_runner examples/development_testing/async_test/phase11/phase11_common/08-ws-timeout.arazzo.yaml wsTimeout '{"token":"no-echo-7b21e"}'   # fails on purpose
+test_runner examples/development_testing/async_test/phase11/phase11_common/09-unknown-protocol.arazzo.yaml amqpFlow            # fails on purpose
+test_runner examples/development_testing/async_test/phase11/phase11_common/10-inmemory-fallback.arazzo.yaml localFlow
 ```
 
 Notes:

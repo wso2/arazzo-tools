@@ -21,7 +21,7 @@ resolution were broken, the source wouldn't be found and the run would fail to l
 
 ## How to run
 
-Run them the **same way you run `examples/go-runner-test/toolshop`** — open a file in VS Code with
+Run them the **same way you run `examples/development_testing/go-runner-test/toolshop`** — open a file in VS Code with
 the Arazzo extension and run the workflow. Under the hood that launches the CLI runner:
 
 ```bash

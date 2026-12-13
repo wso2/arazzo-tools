@@ -88,12 +88,12 @@ spec — the Phase 11 echo examples show the same one — and is not part of Pha
 
 ```bash
 cd arazzo-designer-cli
-go run ./test_runner ../examples/async_test/phase13/01-hover-one-dependency.arazzo.yaml oneDependency
-go run ./test_runner ../examples/async_test/phase13/02-hover-several-and-chained.arazzo.yaml severalAndChained
-go run ./test_runner ../examples/async_test/phase13/03-hover-async-cross-workflow.arazzo.yaml echoRoundTrip
-go run ./test_runner ../examples/async_test/phase13/04-dash-prerequisite-failed.arazzo.yaml prerequisiteFailed
-go run ./test_runner ../examples/async_test/phase13/05-dash-prerequisite-skipped.arazzo.yaml prerequisiteSkipped
-go run ./test_runner ../examples/async_test/phase13/06-dash-async-timeout.arazzo.yaml asyncPrerequisiteTimedOut
+go run ./test_runner ../examples/development_testing/async_test/phase13/01-hover-one-dependency.arazzo.yaml oneDependency
+go run ./test_runner ../examples/development_testing/async_test/phase13/02-hover-several-and-chained.arazzo.yaml severalAndChained
+go run ./test_runner ../examples/development_testing/async_test/phase13/03-hover-async-cross-workflow.arazzo.yaml echoRoundTrip
+go run ./test_runner ../examples/development_testing/async_test/phase13/04-dash-prerequisite-failed.arazzo.yaml prerequisiteFailed
+go run ./test_runner ../examples/development_testing/async_test/phase13/05-dash-prerequisite-skipped.arazzo.yaml prerequisiteSkipped
+go run ./test_runner ../examples/development_testing/async_test/phase13/06-dash-async-timeout.arazzo.yaml asyncPrerequisiteTimedOut
 ```
 
 01–03 end `workflow_complete`; 04–06 end `error` with `error_class: dependency_unmet`. For 04–06

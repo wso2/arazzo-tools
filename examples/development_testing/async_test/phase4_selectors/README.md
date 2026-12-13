@@ -29,7 +29,7 @@ returns `{ data: [ {id, name, price}, ... ] }`.
 
 ## How to run
 
-Run them the **same way as `examples/go-runner-test/toolshop`** — open a file in VS Code with the
+Run them the **same way as `examples/development_testing/go-runner-test/toolshop`** — open a file in VS Code with the
 Arazzo extension and run the workflow (under the hood: `arazzo-designer-cli serve -f <file>`).
 
 - `01`, `02`, `03` use only **GET** endpoints (brands) — no inputs needed.

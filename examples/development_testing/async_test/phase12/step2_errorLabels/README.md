@@ -25,7 +25,7 @@ The message is **unchanged**. The label sits next to it.
 
 ## The ten labels
 
-Defined in one place — [internal/failure/failure.go](../../../../arazzo-designer-cli/internal/failure/failure.go).
+Defined in one place — [internal/failure/failure.go](../../../../../arazzo-designer-cli/internal/failure/failure.go).
 Adding, renaming or removing one happens there and nowhere else.
 
 **Every runtime failure the runner can produce has one.** That completeness is the point: an empty
@@ -155,7 +155,7 @@ Same endpoint, driven by hand.
 #### Start the server
 
 ```bash
-arazzo-designer-cli serve -f examples/async_test/phase12/step2_errorLabels/01-adapter-unsupported.arazzo.yaml -p 8791
+arazzo-designer-cli serve -f examples/development_testing/async_test/phase12/step2_errorLabels/01-adapter-unsupported.arazzo.yaml -p 8791
 ```
 
 > Windows may raise a **firewall prompt** the first time — the server opens a listening socket.
