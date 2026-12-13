@@ -10,40 +10,40 @@ Phase 1 of the Arazzo to OpenAPI navigation feature is now **complete and built*
 
 All core navigation files have been created and integrated:
 
-1. **[navigation/types.go](./navigation/types.go)** - Data structures
+1. **[navigation/types.go](../../arazzo-designer-lsp/navigation/types.go)** - Data structures
    - `OperationIndex` - Thread-safe operation lookup
    - `OperationInfo` - Operation metadata
    - `OpenAPIFile` - Parsed file representation
 
-2. **[navigation/discovery.go](./navigation/discovery.go)** - File discovery
+2. **[navigation/discovery.go](../../arazzo-designer-lsp/navigation/discovery.go)** - File discovery
    - Discovers OpenAPI files in same directory as Arazzo file
    - Filters YAML/JSON files for OpenAPI marker
    - Skips Arazzo files in search
 
-3. **[navigation/parser.go](./navigation/parser.go)** - OpenAPI parsing
+3. **[navigation/parser.go](../../arazzo-designer-lsp/navigation/parser.go)** - OpenAPI parsing
    - Parses both YAML and JSON OpenAPI specs
    - Extracts operations from paths
    - Finds line numbers for each operationId
    - Handles OpenAPI 3.0 and 3.1
 
-4. **[navigation/indexer.go](./navigation/indexer.go)** - Index building
+4. **[navigation/indexer.go](../../arazzo-designer-lsp/navigation/indexer.go)** - Index building
    - Builds operation index on file open
    - Tracks parse statistics
    - Handles indexing errors gracefully
 
 ### ✅ LSP Integration
 
-1. **[server/definition.go](./server/definition.go)** - Go to Definition handler
+1. **[server/definition.go](../../arazzo-designer-lsp/server/definition.go)** - Go to Definition handler
    - Implements `textDocument/definition` LSP method
    - Looks up operationId at cursor position
    - Returns location in OpenAPI file
 
-2. **[server/position_utils.go](./server/position_utils.go)** - Position utilities
+2. **[server/position_utils.go](../../arazzo-designer-lsp/server/position_utils.go)** - Position utilities
    - Extracts operationId value at cursor
    - Handles YAML and JSON syntax
    - Strips quotes and whitespace
 
-3. **[server/server.go](./server/server.go)** - Server updates
+3. **[server/server.go](../../arazzo-designer-lsp/server/server.go)** - Server updates
    - Added `operationIndex` and `indexer` fields
    - Enabled `DefinitionProvider` capability
    - Auto-builds index when Arazzo file opens
@@ -372,7 +372,7 @@ All documentation has been created:
 
 - ✅ [NAVIGATION_DESIGN.md](./NAVIGATION_DESIGN.md) - Complete architecture
 - ✅ [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) - Step-by-step guide
-- ✅ [navigation/README.md](./navigation/README.md) - Module documentation
+- ✅ [navigation/README.md](../../arazzo-designer-lsp/navigation/README.md) - Module documentation
 - ✅ [NAVIGATION_STATUS.md](./NAVIGATION_STATUS.md) - Status tracking
 - ✅ [PHASE1_COMPLETE.md](./PHASE1_COMPLETE.md) - This file
 

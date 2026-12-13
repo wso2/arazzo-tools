@@ -8,7 +8,7 @@ Phase 2 of the Arazzo to OpenAPI navigation feature is now **complete and built*
 
 ### ✅ 1. Enhanced File Discovery
 
-**File**: [navigation/discovery.go](./navigation/discovery.go)
+**File**: [navigation/discovery.go](../../arazzo-designer-lsp/navigation/discovery.go)
 
 **What Changed**:
 - Extended search scope from same directory to:
@@ -43,7 +43,7 @@ project/
 
 ### ✅ 2. Hover Provider
 
-**File**: [server/hover.go](./server/hover.go) - **NEW FILE** (144 lines)
+**File**: [server/hover.go](../../arazzo-designer-lsp/server/hover.go) - **NEW FILE** (144 lines)
 
 **What It Does**:
 - Shows rich operation information when hovering over `operationId`
@@ -77,7 +77,7 @@ func buildHoverMarkdown(opInfo *navigation.OperationInfo) string
 
 ### ✅ 3. File Watching
 
-**File**: [server/server.go](./server/server.go) - **UPDATED**
+**File**: [server/server.go](../../arazzo-designer-lsp/server/server.go) - **UPDATED**
 
 **What Changed**:
 - Added automatic re-indexing when OpenAPI files are saved
@@ -111,7 +111,7 @@ func (s *Server) isOpenAPIFile(uri string) bool {
 
 ### ✅ 4. Caching System
 
-**File**: [navigation/types.go](./navigation/types.go) - **UPDATED** (+126 lines)
+**File**: [navigation/types.go](../../arazzo-designer-lsp/navigation/types.go) - **UPDATED** (+126 lines)
 
 **What Added**:
 - `FileCache` struct with TTL-based expiration
@@ -163,7 +163,7 @@ func (fc *FileCache) CleanExpired() int
 
 ### ✅ 5. Indexer Integration
 
-**File**: [navigation/indexer.go](./navigation/indexer.go) - **UPDATED**
+**File**: [navigation/indexer.go](../../arazzo-designer-lsp/navigation/indexer.go) - **UPDATED**
 
 **What Changed**:
 - Added `cache` field to `Indexer` struct
@@ -208,7 +208,7 @@ func (idx *Indexer) CleanExpiredCache() int
 
 ### ✅ 6. Server Capabilities
 
-**File**: [server/server.go](./server/server.go) - **UPDATED**
+**File**: [server/server.go](../../arazzo-designer-lsp/server/server.go) - **UPDATED**
 
 **What Changed**:
 - Added `HoverProvider: true` to server capabilities

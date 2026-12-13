@@ -27,7 +27,7 @@ A comprehensive architecture has been designed and documented for implementing n
    - Quick start script
    - Dependencies
 
-3. **[navigation/README.md](./navigation/README.md)** (3,000+ words)
+3. **[navigation/README.md](../../arazzo-designer-lsp/navigation/README.md)** (3,000+ words)
    - Module overview
    - File descriptions
    - Code examples for all components
@@ -36,7 +36,7 @@ A comprehensive architecture has been designed and documented for implementing n
 
 ### 🏗️ Code Structure (Partial)
 
-1. **[navigation/types.go](./navigation/types.go)** ✅ Complete
+1. **[navigation/types.go](../../arazzo-designer-lsp/navigation/types.go)** ✅ Complete
    - `OperationIndex` - Thread-safe index
    - `OperationInfo` - Operation metadata
    - `OpenAPIFile` - Parsed file representation
