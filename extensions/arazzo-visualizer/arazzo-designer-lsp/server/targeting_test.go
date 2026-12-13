@@ -207,17 +207,16 @@ workflows:
 	}
 }
 
-// TestPhase8ExampleNavigates drives the REAL example file a reviewer will Ctrl+click through, so the
-// shipped example is guaranteed to behave as its comments claim.
-func TestPhase8ExampleNavigates(t *testing.T) {
-	exampleDir := filepath.Join("..", "..", "..", "..", "examples", "async_test", "phase8")
-	path, err := filepath.Abs(filepath.Join(exampleDir, "04-step-targeting-forms.arazzo.yaml"))
+// TestStepTargetingFormsNavigate drives a document that uses every step targeting form, with its two
+// source files beside it in testdata, through Go-to-Definition and Hover.
+func TestStepTargetingFormsNavigate(t *testing.T) {
+	path, err := filepath.Abs(filepath.Join("testdata", "targeting", "step-targeting-forms.arazzo.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Skipf("example not found: %v", err)
+		t.Fatalf("fixture not found: %v", err)
 	}
 	content := string(raw)
 
@@ -225,7 +224,7 @@ func TestPhase8ExampleNavigates(t *testing.T) {
 	uri := protocol.DocumentURI(utils.PathToURI(path))
 	s.documents[uri] = content
 
-	// Every targeting line in the example, with the file it must land in.
+	// Every targeting line in the document, with the file it must land in.
 	cases := []struct{ marker, wantFile string }{
 		{"operationId: getProducts", "catalog.openapi.yaml"},
 		{"operationId: $sourceDescriptions.orderEvents.placeOrder", "order-events.asyncapi.yaml"},
@@ -245,7 +244,7 @@ func TestPhase8ExampleNavigates(t *testing.T) {
 		}
 	}
 
-	// The example declares one AsyncAPI and one OpenAPI source; the registry must separate them.
+	// The document declares one AsyncAPI and one OpenAPI source; the registry must separate them.
 	s.indexDeclaredSources(uri, content)
 	if async := s.AsyncSources(uri); len(async) != 1 || async[0].Name != "orderEvents" {
 		t.Errorf("AsyncSources = %+v, want just orderEvents", async)
