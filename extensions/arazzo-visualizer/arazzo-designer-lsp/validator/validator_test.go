@@ -848,44 +848,41 @@ func TestUnknownFields(t *testing.T) {
 	}
 }
 
-// ---- Example fixtures ----
+// ---- Document fixtures ----
 
-func TestExampleFixtures(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "..", "examples", "async_test")
+// readFixture reads a document from this package's testdata folder. A missing file fails the test
+// rather than skipping it, so a moved or renamed fixture can never turn a check off unnoticed.
+func readFixture(t *testing.T, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatalf("fixture not found: %v", err)
+	}
+	return string(content)
+}
+
+func TestDocumentFixtures(t *testing.T) {
 	clean := []string{"v101-backward-compat.arazzo.yaml", "v110-openapi-new-fields.arazzo.yaml", "v110-asyncapi-channel.arazzo.yaml"}
 	for _, name := range clean {
 		t.Run(name, func(t *testing.T) {
-			content, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil {
-				t.Skipf("fixture not found: %v", err)
-			}
-			errs := diagnose(t, string(content))
+			errs := diagnose(t, readFixture(t, name))
 			if len(errs) != 0 {
 				t.Errorf("expected zero diagnostics for %s, got:%s", name, dump(errs))
 			}
 		})
 	}
 
-	// The Phase 8 targeting examples double as fixtures: 04 must validate cleanly (every legal
-	// targeting form, in both source-reference spellings), 05 must produce exactly the diagnostics
-	// its header documents.
-	t.Run("phase8/04-step-targeting-forms.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "phase8", "04-step-targeting-forms.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+	// The targeting fixtures: the first must validate cleanly (every legal targeting form, in both
+	// source-reference spellings), the second must produce exactly the diagnostics its header documents.
+	t.Run("step-targeting-forms.arazzo.yaml", func(t *testing.T) {
+		errs := diagnose(t, readFixture(t, "step-targeting-forms.arazzo.yaml"))
 		if len(errs) != 0 {
 			t.Errorf("every targeting form should validate cleanly, got:%s", dump(errs))
 		}
 	})
 
-	t.Run("phase8/05-targeting-validation.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "phase8", "05-targeting-validation.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+	t.Run("targeting-validation.arazzo.yaml", func(t *testing.T) {
+		errs := diagnose(t, readFixture(t, "targeting-validation.arazzo.yaml"))
 
 		expected := []struct{ severity, substr string }{
 			{"warning", "'channelPath' references unknown source description 'ghostBus'"},
@@ -918,11 +915,7 @@ func TestExampleFixtures(t *testing.T) {
 	})
 
 	t.Run("invalid-v110.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "invalid-v110.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+		errs := diagnose(t, readFixture(t, "invalid-v110.arazzo.yaml"))
 		if !has(errs, "error", "info.title") {
 			t.Errorf("expected missing info.title error, got:%s", dump(errs))
 		}
