@@ -179,10 +179,10 @@ Run both from `arazzo-designer-cli/` (and, since the fix, `workflow.arazzo` also
 VS Code with a Run button):
 
 ```bash
-go run ./test_runner ../examples/bug_fix2_examples/07-extension-detection/workflow.arazzo loadsFine
+go run ./test_runner ../examples/development_testing/bug_fix2_examples/07-extension-detection/workflow.arazzo loadsFine
 ```
 ```bash
-go run ./test_runner ../examples/bug_fix2_examples/07-extension-detection/workflow.arazzo.yaml loadsFine
+go run ./test_runner ../examples/development_testing/bug_fix2_examples/07-extension-detection/workflow.arazzo.yaml loadsFine
 ```
 
 | file | before | after |
