@@ -4,7 +4,7 @@
 arazzo: 1.1.0
 
 info:
-  title: Branching and retries
+  title: Retries and fallbacks
   version: 1.0.0
 
 sourceDescriptions:
