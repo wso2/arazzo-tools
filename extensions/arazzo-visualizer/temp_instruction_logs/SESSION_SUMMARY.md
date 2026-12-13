@@ -31,7 +31,7 @@ This session successfully completed multiple major features for the Arazzo Desig
 - Diagnostics in Problems panel
 
 **Documentation:**
-- [arazzo-designer-lsp/README.md](arazzo-designer-lsp/README.md)
+- [arazzo-designer-lsp/README.md](../arazzo-designer-lsp/README.md)
 - [arazzo-designer-lsp/TESTING.md](arazzo-designer-lsp/TESTING.md)
 
 ---
@@ -82,7 +82,7 @@ This session successfully completed multiple major features for the Arazzo Desig
 
 **Documentation:**
 - [ICON_SETUP.md](arazzo-designer-extension/ICON_SETUP.md)
-- [icons/README.md](arazzo-designer-extension/icons/README.md)
+- [icons/README.md](../arazzo-designer-extension/icons/README.md)
 
 ---
 
