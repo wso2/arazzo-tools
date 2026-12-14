@@ -50,8 +50,9 @@ export interface FlowNode {     //this is the actual node that we see on the can
     type: FlowNodeType;
     label: string;
 
-    // Link back to original data (for Properties Panel)
-    data?: StepObject;
+    // Link back to original data (for Properties Panel). A condition node also carries the label of
+    // each branch, in branch order.
+    data?: StepObject & { branchLabels?: string[] };
 
     // Layout Data
     viewState: ViewState;
