@@ -164,6 +164,23 @@ export class InitVisitor_v2 {
 
             // Handle 'goto' action
             if (action.type === 'goto') {
+                // A goto to another workflow hands the run over to it. Draw that workflow the way a
+                // step that runs a workflow is drawn: the Arazzo logo, and a panel button to open it.
+                if (!action.stepId && action.workflowId) {
+                    targets.push(this.createNode(
+                        `goto_workflow_${pathType}_${currentStepId}_${index}`,
+                        'STEP',
+                        action.workflowId,
+                        {
+                            workflowId: action.workflowId,
+                            gotoWorkflow: true,
+                            description: action.name
+                                ? `The '${action.name}' action hands the run over to this workflow.`
+                                : 'A goto action hands the run over to this workflow.',
+                        }
+                    ));
+                    return;
+                }
                 const targetId = action.stepId || action.name;
                 if (targetId && this.stepNodeMap.has(targetId)) {
                     targets.push(this.stepNodeMap.get(targetId)!);      //no need to create flowNodes for steps as  all the steps are made into flownodes at the top of the file when creating the step NodemMap
