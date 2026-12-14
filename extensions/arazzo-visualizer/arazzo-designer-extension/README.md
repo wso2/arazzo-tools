@@ -4,6 +4,15 @@ Arazzo Visualizer helps you understand, edit, and run [Arazzo Specification](htt
 
 It turns Arazzo files into interactive diagrams, keeps the diagram in sync with your code, and includes a built-in runner engine so you can try workflows against real APIs without leaving the editor.
 
+Now with **Arazzo 1.1.0** support, your workflows can do more than call REST APIs. They can send and receive messages over MQTT and WebSocket, wait for other steps to finish, and mix both kinds of steps in one flow.
+
+## Who Is It For
+
+- **API developers** who chain several API calls into one flow and want to see it work.
+- **Testers** who check complete user journeys, not just single endpoints.
+- **Teams building event-driven systems** that talk over message brokers.
+- **Anyone documenting API flows** who wants a diagram instead of a wall of YAML.
+
 ## Quick Start
 
 1. Install the extension from the VS Code Marketplace.
@@ -19,8 +28,10 @@ The visualizer opens beside your file and updates as you edit.
 Read complex API flows as a clear diagram instead of scanning long YAML or JSON files.
 
 - **See the full flow:** View workflows, steps, decisions, and connections in one place.
+- **Know each step at a glance:** An icon on every step tells you if it calls a REST API, sends or receives a message, or runs another workflow.
 - **Focus on one workflow:** Open a specific workflow when you want a closer look.
 - **Inspect details:** Select a step to understand the request, response, inputs, outputs, and success checks.
+- **Follow dependencies:** Hover over a step to light up the steps it waits for. Click the Start node to see which workflows run first, and click any of them to open it.
 - **Stay in sync:** Update the file and the diagram refreshes automatically.
 
 ### CodeLens and Quick Actions
@@ -56,7 +67,7 @@ Copilot can also control the runner engine for you. Ask it to start the server, 
 
 > "Disable TLS validation and try again."
 
-![Sample Demo](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v3_visualizer_demo.gif)
+![Create a workflow with Copilot](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_copilot_demo.gif)
 
 ### Run Workflows
 
@@ -67,12 +78,25 @@ Use it to execute an Arazzo workflow from VS Code and see how each API call beha
 - **Run real API sequences:** Execute workflow steps in the order defined by your Arazzo file.
 - **Validate each step:** Check responses, status codes, success criteria, and output values as the workflow runs.
 - **Pass data between steps:** Use values returned by one API call in later steps, just like the workflow describes.
+- **Wait for what matters:** Use `dependsOn` to make a step wait until other steps succeed, even steps in another workflow. If a step can't run because something it depends on failed, the diagram marks it with a dashed red border.
 - **Start from anywhere:** Run a workflow from the visualizer, or via CodeLens actions above each workflow.
 - **Use Copilot as the entry point:** Ask Copilot to run a workflow in plain English, such as `List all available products in the tool shop and create a cart`.
 - **Review what happened:** Use the execution logs and trace details to understand failures, slow steps, and unexpected results.
 - **No separate setup:** The runner is packaged with the extension, so you do not need to install another tool to try a workflow.
 
-![Execution Demo](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v3_execution_demo.gif)
+![Run a workflow and check the logs](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_run_demo.gif)
+
+### Event-Driven Workflows
+
+Not every API answers a request. Some publish messages and wait for replies. With AsyncAPI support, your workflows can handle both.
+
+- **Send and receive messages:** Add steps that publish to a channel or wait for a message, right next to your REST calls.
+- **Use a real broker:** Connect to MQTT and WebSocket brokers. The extension reads the broker address from your AsyncAPI document.
+- **Or skip the broker:** No broker yet? Leave the servers out of your AsyncAPI document and the built-in broker runs the workflow for you.
+- **Get the right message:** When several messages wait on one channel, a correlation ID picks the one that belongs to your run.
+- **Send the right format:** Messages go out as JSON or plain text. The extension takes the format from your step or your AsyncAPI document.
+
+Kafka and brokers that need a username and password aren't supported yet.
 
 ### Try with curl
 
@@ -84,15 +108,16 @@ When you click it, the extension builds the curl request for you, displays the r
 - **TLS validation:** If a run fails because of a certificate error, the extension detects it and offers a one-click shortcut to disable TLS validation in your workspace settings (or you can toggle it manually in **Settings -> Extensions -> Arazzo Visualizer**).
 - **Server control:** A stop button is available in the editor toolbar while the server is running, so you can shut it down at any time without leaving the editor.
 
-![Try with curl Demo](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v3_curl_demo.gif)
+![Fix a TLS error in one click](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_tls_demo.gif)
 
 ### Execution Logs
 
 When a workflow runs, the extension shows what happened step by step.
 
 - **Live progress:** Watch the workflow as it runs.
-- **Clear results:** See which steps passed, which failed, and why.
+- **Clear results:** See which steps passed, which failed, and why. Every failure tells you what went wrong, like a check that didn't pass or a message that never arrived.
 - **Trace details:** Review timing and request flow information when you need to troubleshoot a slow or failing workflow.
+- **All traces in one place:** Click **View traces** on the diagram to open the full trace output.
 
 ### Smart Editing Support
 
@@ -101,21 +126,33 @@ The extension also improves the normal editing experience for Arazzo files.
 - **Syntax highlighting** for Arazzo keywords and runtime expressions like `$statusCode` and `$response.body`
 - **Suggestions** for valid fields and values while you type
 - **Validation** for missing fields, invalid references, and structure issues
+- **Early warnings** for mistakes that would only show up in a run, like a misspelled field, a dependency that can never be met, or a message with no format
+- **Go to definition:** `Ctrl+Click` an operation or channel to jump straight to it in your OpenAPI or AsyncAPI file. Hover over it to see what it points to.
 - **File recognition** for `.arazzo.yaml`, `.arazzo.yml`, `.arazzo.json`, and matching `-arazzo` file names
+
+## Try the Examples
+
+Want to see a feature in action? Try our [ready-to-run examples](https://github.com/wso2/arazzo-tools/tree/main/examples/user_examples).
+Open one, click **▶ Try with curl**, and watch it run. 
 
 ## About Arazzo
 
-The [Arazzo Specification](https://spec.openapis.org/arazzo/v1.0.1.html) is an OpenAPI Initiative standard for describing API workflows. It is useful when you need to show or test how several API calls work together.
+The [Arazzo Specification](https://spec.openapis.org/arazzo/latest.html) is an OpenAPI Initiative standard for describing API workflows. It is useful when you need to show or test how several API calls work together. Version 1.1.0 adds AsyncAPI, so a workflow can include event-driven steps too.
+
+This extension supports Arazzo 1.0.x and 1.1.0.
 
 Common use cases include:
 
 - Documenting multi-step API flows
 - Testing end-to-end API journeys
 - Describing real user or system workflows
+- Connecting REST APIs with event-driven services
 - Supporting SDK, code generation, and compliance automation
 
 ## Resources
 
-- [Arazzo Specification v1.0.1](https://spec.openapis.org/arazzo/v1.0.1.html)
+- [Arazzo Specification v1.1.0](https://spec.openapis.org/arazzo/latest.html)
 - [Arazzo GitHub Repository](https://github.com/OAI/Arazzo-Specification)
+- [AsyncAPI Specification](https://www.asyncapi.com/docs/reference/specification/v3.0.0)
 - [OpenAPI Initiative](https://www.openapis.org/)
+- [Ready-to-run examples](https://github.com/wso2/arazzo-tools/tree/main/examples/user_examples)
