@@ -1,6 +1,6 @@
 # Branching with onSuccess actions: each action can have criteria, and the first one that matches runs.
-# A search with no results jumps to a fallback step; a product in stock ends the run; otherwise the run
-# moves on. Try searchTerm "zzz" to take the other path. Needs internet.
+# A search with results opens the product, one without jumps to the catalogue. A product in stock ends
+# the run, otherwise the catalogue is shown. Try searchTerm "zzz" to take the other path. Needs internet.
 
 arazzo: 1.1.0
 
@@ -40,6 +40,11 @@ workflows:
             stepId: showCatalogue
             criteria:
               - condition: $response.body#/total == 0
+          - name: found
+            type: goto
+            stepId: openProduct
+            criteria:
+              - condition: $response.body#/total > 0
 
       - stepId: openProduct
         operationId: getProduct
