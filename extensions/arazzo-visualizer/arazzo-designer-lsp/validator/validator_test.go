@@ -1110,3 +1110,60 @@ func TestAmbiguousChannelContentTypeWarns(t *testing.T) {
 		t.Errorf("a format the channel does not declare should warn, got:%s", dump(errs))
 	}
 }
+
+// ---- Success actions that may all miss ----
+
+// When every onSuccess action has criteria, none of them may match, and the run then carries on to the
+// next step. The editor notes where that is - and stays quiet whenever the run cannot fall through or
+// the author already sends it there.
+func TestSuccessFallthroughNote(t *testing.T) {
+	const note = "every onSuccess action has criteria"
+	step := func(id, onSuccess string) string {
+		s := "      - stepId: " + id + "\n        operationId: op\n"
+		if onSuccess != "" {
+			s += "        onSuccess:\n" + onSuccess
+		}
+		return s
+	}
+	const gotoCIfEmpty = "          - name: empty\n            type: goto\n            stepId: c\n            criteria:\n              - condition: $statusCode == 204\n"
+	const endAlways = "          - name: done\n            type: end\n"
+	const gotoBIfOK = "          - name: ok\n            type: goto\n            stepId: b\n            criteria:\n              - condition: $statusCode == 200\n"
+	const endIfOK = "          - name: stop\n            type: end\n            criteria:\n              - condition: $statusCode == 200\n"
+
+	cases := []struct {
+		name, steps, components, want string // want "" means no note
+	}{
+		{"all actions have criteria", step("a", gotoCIfEmpty) + step("b", "") + step("c", ""), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the run continues to the next step, 'b'"},
+		{"an action without criteria always matches", step("a", gotoCIfEmpty+endAlways) + step("b", "") + step("c", ""), "", ""},
+		{"an action already goes to the next step", step("a", gotoCIfEmpty+gotoBIfOK) + step("b", "") + step("c", ""), "", ""},
+		{"no onSuccess at all", step("a", "") + step("b", ""), "", ""},
+		{"the last step, with an action that ends the workflow", step("a", "") + step("b", endIfOK), "", ""},
+		{"the last step, with only a goto", step("c", "") + step("b", "") + step("a", "          - name: back\n            type: goto\n            stepId: c\n            criteria:\n              - condition: $statusCode == 204\n"), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the workflow ends here"},
+		{"a reference to an action without criteria always matches", step("a", gotoCIfEmpty+"          - reference: $components.successActions.finish\n") + step("b", "") + step("c", ""),
+			"components:\n  successActions:\n    finish:\n      name: finish\n      type: end\n", ""},
+		{"a reference that cannot be resolved is never taken", step("a", gotoCIfEmpty+"          - reference: $components.successActions.missing\n") + step("b", "") + step("c", ""), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the run continues to the next step, 'b'"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := diagnose(t, docWith("", c.steps)+c.components)
+			var notes []ValidationError
+			for _, e := range errs {
+				if strings.Contains(e.Message, note) {
+					notes = append(notes, e)
+				}
+			}
+			if c.want == "" {
+				if len(notes) != 0 {
+					t.Errorf("expected no note, got:%s", dump(notes))
+				}
+				return
+			}
+			if len(notes) != 1 || notes[0].Message != c.want || notes[0].Severity != "information" {
+				t.Errorf("expected one information note %q, got:%s", c.want, dump(notes))
+			}
+		})
+	}
+}

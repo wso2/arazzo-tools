@@ -361,7 +361,7 @@ func (v *Validator) validateSteps(workflow *parser.Workflow, doc *parser.ArazzoD
 
 	stepIDs := make(map[string]bool)
 
-	for _, step := range workflow.Steps {
+	for stepIndex, step := range workflow.Steps {
 		// Check for duplicate stepId
 		if stepIDs[step.StepID] {
 			errors = append(errors, ValidationError{
@@ -553,6 +553,9 @@ func (v *Validator) validateSteps(workflow *parser.Workflow, doc *parser.ArazzoD
 
 		// Validate dependsOn references (spec §5.8.5)
 		errors = append(errors, v.validateDependsOn(&step, workflow, doc)...)
+
+		// Where the run goes when the step succeeds but none of its success actions match.
+		errors = append(errors, v.checkSuccessFallthrough(&step, workflow, stepIndex, doc)...)
 
 		// The AsyncAPI operation a step targets declares its own direction. When the step ALSO writes
 		// `action`, the two must agree — at runtime the operation wins and the step's action is
@@ -1017,6 +1020,68 @@ func containsMediaType(declared []string, contentType string) bool {
 //  1. Bare stepId — must exist in the same workflow
 //  2. $workflows.<workflowId>.steps.<stepId> — both IDs must exist in this document
 //  3. $sourceDescriptions.<name>.<workflowId>.steps.<stepId> — external; only format is checked
+// checkSuccessFallthrough says where the run goes when a step succeeds but none of its onSuccess
+// actions match. The runner checks the actions in order and takes the first whose criteria hold, and an
+// action with no criteria always holds. So only when EVERY action has criteria can none of them match,
+// and then the run quietly continues with the next step, which may be a step meant for another path.
+// The note says so while writing. It is information, not a warning: carrying on is often intended.
+// It stays quiet when an action already goes to that next step (or, on the last step, ends the
+// workflow), because then the author has clearly allowed for it. The diagram draws the same branch.
+func (v *Validator) checkSuccessFallthrough(step *parser.Step, workflow *parser.Workflow, stepIndex int, doc *parser.ArazzoDocument) []ValidationError {
+	if len(step.OnSuccess) == 0 {
+		return nil
+	}
+
+	nextStepID := ""
+	if stepIndex+1 < len(workflow.Steps) {
+		nextStepID = workflow.Steps[stepIndex+1].StepID
+	}
+
+	for _, action := range step.OnSuccess {
+		if action.Reference != "" {
+			resolved, ok := resolveSuccessActionReference(action.Reference, doc)
+			if !ok {
+				continue // a reference that cannot be resolved is never taken
+			}
+			action = resolved
+		}
+		// Only a goto or an end is ever taken.
+		if action.Type != "goto" && action.Type != "end" {
+			continue
+		}
+		if len(action.Criteria) == 0 {
+			return nil // this action always matches, so the run can never fall through
+		}
+		if nextStepID != "" && action.Type == "goto" && action.StepID == nextStepID {
+			return nil // the author already sends the run to the next step
+		}
+		if nextStepID == "" && action.Type == "end" {
+			return nil // the last step, and an action already ends the workflow
+		}
+	}
+
+	message := fmt.Sprintf("Step '%s': every onSuccess action has criteria, so if none of them match, the run continues to the next step, '%s'", step.StepID, nextStepID)
+	if nextStepID == "" {
+		message = fmt.Sprintf("Step '%s': every onSuccess action has criteria, so if none of them match, the workflow ends here", step.StepID)
+	}
+	return []ValidationError{{
+		Line:     step.LineNumber,
+		Column:   0,
+		Message:  message,
+		Severity: "information",
+	}}
+}
+
+// resolveSuccessActionReference looks up a '$components.successActions.<name>' reference.
+func resolveSuccessActionReference(reference string, doc *parser.ArazzoDocument) (parser.SuccessAction, bool) {
+	const prefix = "$components.successActions."
+	if doc == nil || doc.Components == nil || !strings.HasPrefix(reference, prefix) {
+		return parser.SuccessAction{}, false
+	}
+	action, ok := doc.Components.SuccessActions[strings.TrimPrefix(reference, prefix)]
+	return action, ok
+}
+
 func (v *Validator) validateDependsOn(step *parser.Step, workflow *parser.Workflow, doc *parser.ArazzoDocument) []ValidationError {
 	var errors []ValidationError
 	for _, dep := range step.DependsOn {
