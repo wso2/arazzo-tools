@@ -1903,10 +1903,210 @@ what they must say, and example headers quote runtime messages verbatim, so writ
 guarantees rewriting them. Each phase still ships its own examples with it — what moved is the
 cross-cutting sweep and the single user-facing page.
 
+## Team review follow-ups (Dec 2026) — ✅ DONE (branch `stable2`, released as 0.4.0)
+
+After the v1.1.0 work was presented, the team asked for a set of small changes. Each was built and
+verified on its own (build, vet and full tests of every affected module, plus an end-to-end check where
+it could run), and most ended in one or two small commits. Writing the user examples then exposed two
+runner bugs and two graph gaps, which were fixed in the same round. This section is the record of what
+changed and **why**, as source material for the user documentation. The open items it found are under
+Known Issues below.
+
+### 1. Extension and visualizer changes
+
+| Change | Why | Where | Commits |
+|---|---|---|---|
+| The server's terminal is named **Arazzo Server** (was "Arazzo MCP Server") | it shows every server log, not only MCP traffic | [mcpServerTask.ts](arazzo-designer-extension/src/mcp/mcpServerTask.ts) | `9d900ee` |
+| A **View traces** button on the canvas, top right below the title bar, opens the *Arazzo Trace Server* output | traces were reachable only through the Output panel's dropdown | `showTraceOutput` notification in [state-machine-types.ts](arazzo-designer-core/src/state-machine-types.ts) → [RpcClient.ts](arazzo-designer-rpc-client/src/RpcClient.ts) → [RPCLayer.ts](arazzo-designer-extension/src/RPCLayer.ts) → `TracerServer.showOutput()` in [tracerServer.ts](arazzo-designer-extension/src/mcp/tracing/tracerServer.ts); the button is an `@xyflow/react` `Panel` in [WorkflowView.tsx](arazzo-designer-visualizer/src/views/WorkflowView/WorkflowView.tsx) | `9f99fd8`, `b17c166`, `8fdb22c` |
+| The AsyncAPI step icon is an outline, like the OpenAPI one | it was the only dark-on-white icon | visualizer icons | `2629f5f` |
+| The **Start** node's properties list the workflow's `dependsOn`; each workflow of this document is a button that opens it | workflow dependencies were shown nowhere | [NodePropertiesPanel.tsx](arazzo-designer-visualizer/src/views/WorkflowView/NodePropertiesPanel.tsx), `handleOpenWorkflow` in WorkflowView | `209ae08`, `3b775a3` |
+| A nested step's **Workflow ID** (Operation Details) is the same button | jump straight to the workflow a step runs | NodePropertiesPanel (`canOpenWorkflow`, `renderWorkflowButton`) | `30d3437` |
+| `WorkflowView`'s styled components moved to [WorkflowView.styles.ts](arazzo-designer-visualizer/src/views/WorkflowView/WorkflowView.styles.ts) (4 unused ones deleted) | readability | — | `02d141a` |
+
+Design notes:
+- **View traces lives on the canvas, not in the title bar** (team decision). Its click calls
+  `stopPropagation()`, because the canvas's own click handler closes an open side panel.
+- **Only a workflow of this document can be opened.** A `$sourceDescriptions.<name>.<wf>` dependency, or an id
+  no workflow has, stays plain text. Opening reuses the Overview's `openView` call, so the workflow panel
+  is recreated on the chosen workflow.
+- **Decided: no further refactor of `WorkflowView.tsx`.** Moving its handlers into custom hooks was
+  considered and declined. The visualizer has no automated tests, and the risks (refs shared between
+  hooks, `useCallback` dependency arrays, the trace listener registered on every render) are invisible to
+  the type-checker. Only the styles moved.
+
+### 2. Editor checks added
+
+| Check | Severity | When | Where |
+|---|---|---|---|
+| No content type declared | warning | neither the step's `requestBody.contentType` nor the AsyncAPI document declares one, so the message is sent (or read) as JSON | `validateMessageContentType`; see Phase 10 (raised from information on 2026-12-07) |
+| A cross-workflow step dependency that can never be met | warning | a step `dependsOn: $workflows.<wf>.steps.<s>` while `<wf>` is not in its own workflow's `dependsOn` | `checkCrossWorkflowDependencyRuns`; see Phase 7; example `phase7/09` |
+| Where the run goes when no success action matches | information | every `onSuccess` action has criteria, and none of them already goes to the next step | `checkSuccessFallthrough` (§3 below) |
+| A step that can never run | warning | no path from the first step reaches it | `checkUnreachableSteps` (§3 below) |
+
+All in [validator.go](arazzo-designer-lsp/validator/validator.go). **The severity rule:** a *warning*
+marks something that will surprise the author at run time, or is almost always a mistake. *Information*
+states a default the author may want to see, such as the in-memory broker or a fall-through.
+
+### 3. How a step decides where the run goes next
+
+The runner, the graph and the editor now share one model. The documentation should explain it in these
+terms, because it confused the team too.
+
+**Two levels of criteria, with different jobs:**
+1. **The step's `successCriteria`** decide whether the step **passed or failed**.
+   - Failed → its `onFailure` actions. With no `onFailure`, or none matching, the run ends as a failure
+     (spec §5.8.5.1's default when `onFailure` is omitted).
+   - Passed → its `onSuccess` actions.
+2. **The `criteria` on each action** only pick a **direction** after the step has passed (or failed). They
+   never change pass/fail. The actions are checked **in the order written**, and the **first** whose
+   criteria hold is taken (spec §5.8.5.1). An action with **no** criteria always holds.
+
+**When the step passed but no success action matched, the run continues with the next step in the
+list.** Spec §5.8.5.1 only defines the case where `onSuccess` is omitted ("If omitted, the next sequential
+step shall be executed as the default behavior."). It says nothing about an `onSuccess` whose actions all
+miss. The runner treats both the same way ([action_handler.go](../../arazzo-designer-cli/internal/runner/executor/action_handler.go),
+which ports the Python arazzo-runner's ActionHandler).
+
+**Decided (2026-12-14): keep the runner as it is; make the fall-through visible instead.** Ending the
+run when no action matches was considered and rejected:
+- success actions read naturally as *exceptions* to the normal flow ("go to X if …, otherwise carry on");
+- Arazzo has no "continue" action, so "otherwise carry on" would need a `goto` naming the next step,
+  which breaks silently when a step is inserted;
+- other runners (the Python arazzo-runner this one ports) carry on, and the same file should behave the
+  same in every tool;
+- the 0.3.x behaviour would change under existing workflows;
+- an early end would report **success** with the remaining steps silently skipped.
+
+The risk the team raised, a run falling into a step meant for another path, is real. It is handled by
+**showing** the fall-through in two places: the graph draws it, and the editor notes it.
+
+**The graph rules** ([InitVisitor_v2.ts](arazzo-designer-visualizer/src/visitors/InitVisitor_v2.ts)):
+- **A step with `onSuccess`** gets an arrow to each action's target. The actions are sorted gotos, then
+  retries, then ends, *for layout only*; the order in the file still decides which one wins.
+- **Plus an "otherwise" branch** to the next step (or to End on the last step) when no action is always
+  taken, unless an action already goes there (`successFallback`). On the last step it is also skipped
+  when an `end` action exists.
+- **A step without `onSuccess`** gets an arrow to the next step, or to End.
+- **`onFailure` targets** are drawn as the failure path. With no `onFailure`, nothing is drawn, because the
+  run ends.
+- **Each branch carries its own label** (`branchLabels` on the condition node). Labels used to be looked up
+  by position in the *unsorted* action list, so whenever the written order differed from the sorted one,
+  correct arrows carried the wrong names (example 04's retry arrow read "useFallback"). Fixed in the same
+  change.
+- **A `goto` to another workflow** (`workflowId`, no `stepId`) is drawn as a normal step node carrying that
+  `workflowId`. It gets the Arazzo logo and the panel's open-workflow button, and the panel title shows
+  the workflow's name. It used to be an end node labelled "Missing: <action name>". When a goto names
+  both, `stepId` wins as before; that form is invalid and the editor flags it (see Known Issues for the
+  runner's opposite choice).
+- **A step no arrow reaches is not drawn.**
+
+**The editor rules match the graph:**
+- `checkSuccessFallthrough` notes the fall-through exactly when the graph adds an "otherwise" branch.
+- `checkUnreachableSteps` warns on exactly the steps the graph leaves out. It walks from the first step
+  along every success goto, the success fall-through and every failure goto. A `retry` stays on its step
+  (the runner re-runs the current step even when the retry names another), and `dependsOn` only gates.
+- Reusable `reference` actions are resolved through `components` in both places; one that cannot be
+  resolved is never taken.
+
+**Verified on every example in the repository.** The graph tree was built with the old and the new
+builder for all 276 workflows in `examples/`, and every arrow was compared:
+- 261 were identical;
+- 12 changed only their labels, from wrong to right;
+- 3 gained the missing fall-through branch;
+- the workflow-goto change touched only `trace_architecture/04-goto`.
+
+Across all 205 Arazzo files, the editor's never-runs warning fires on **exactly** the 10 steps the
+graph leaves out, with none extra and none missed. User example 03 now writes both of its search branches
+out explicitly (`nothingFound` and `found`), so it relies on no fall-through at all.
+
+### 4. Runner fixes
+
+- **`regex` success criteria now test their `context` value** (spec §5.8.11.4.2: the pattern is applied to
+  the context, and a null or undefined context fails). The old code kept the context only when it
+  resolved to a JSON object. Otherwise it matched the pattern against a `%v` dump of the *whole* step
+  context, so anchored patterns on a single value failed (even the spec's own `$statusCode` / `^200$`
+  example), and loose ones passed by matching unrelated fields.
+  - Now: a context that resolves to a value is matched as that value's text; one that resolves to
+    nothing fails the check. With no `context`, the old behaviour stays (a text body, else the whole
+    context).
+  - Only step `successCriteria` were affected: action criteria in `action_handler.go` were already
+    right. The bug dates from the original runner (`90307f8`).
+  - Fix and tests: [success_criteria.go](../../arazzo-designer-cli/internal/runner/executor/success_criteria.go),
+    `success_criteria_test.go` (`a4c9253`). 4 of its 7 cases failed on the old code.
+- **A run that gives up after its retries now says why.** It used to fail with an empty error, no class and
+  no step statuses. It now reports `step '<id>' failed after <n> retries: <the last attempt's error>`, the
+  last attempt's class (retrying does not change the cause, so no new class was added), the step
+  statuses, and the same reason on the workflow's trace span.
+  - Fix and tests: the retry-exhausted `end` branch of [runner.go](../../arazzo-designer-cli/internal/runner/runner.go),
+    `retry_exhausted_test.go` (`dbcd957`).
+
+### 5. Examples and repository layout
+
+**[`examples/user_examples/`](../../examples/user_examples/)** holds the user-facing examples: 18
+workflow files plus a `specs/` folder of shared sources (`toolshop.openapi.yaml`, the in-memory
+`shop-events` and `telemetry` AsyncAPI documents, and the public `sensors` (MQTT) and `echo` (WebSocket)
+ones). The order is the basics first: REST, success criteria, branching, retries, failure handling. Then
+nested workflows, the two kinds of dependencies, selectors, replacements, expressions, `$self`, async
+send/receive, correlation IDs, content types, REST and async together, real brokers, and the editor
+checks.
+
+The decisions behind them:
+- **One feature per file**, with a 1–3 line comment saying what it shows and whether it needs internet.
+- **Every input has a default**, so Try with curl runs any example without asking for values.
+- **The async examples run on the built-in in-memory broker**, so they work offline. They show only the
+  blue in-memory note in the editor.
+- **Every receive has a `correlationId`, and every channel declares where it lives**, so the editor shows
+  no warnings on them. The public-broker channels locate the id in the payload (`$message.payload#/token`),
+  because MQTT 3.1.1 and WebSocket carry no headers.
+- **`$self` example 12** uses `$self: specs/12-self-and-source-locations.arazzo.yaml`, so its relative
+  source resolves inside `specs/`.
+- **Example 18 is deliberately broken**, so it shows the editor's warnings.
+- **Verified:** every file was run through the editor's own diagnostics pipeline, and every workflow was
+  run with the CLI. All behave as their comments say.
+- **Open:** example 04's `neverReached` step now gets the never-runs warning, which is correct but makes
+  that example the only non-18 file with a warning. Keep it, or remove the step.
+
+**Everything else** moved to `examples/development_testing/` (`git mv`, so history follows), and
+`examples/README.md` points users at `user_examples/`. Every path in this plan, `CLAUDE.md`, the Jaeger
+guide and the example READMEs was rewritten; a link check found none broken by the move.
+
+**No code or test reads `examples/` any more.** Two LSP tests used example files as fixtures. They now read
+their own copies in `testdata/` folders (`arazzo-designer-lsp/server/testdata/targeting/`,
+`arazzo-designer-lsp/validator/testdata/`), and a missing fixture **fails** the test instead of skipping
+it. This turned up 4 checks in the old `TestExampleFixtures` that had been **silently skipping** since
+their files moved into `phase1/`. They run, and pass, again. Both Go suites pass with `examples/` renamed
+away.
+
+**Old working notes** (24 files: session summaries, fix notes, old plans) moved to
+`extensions/arazzo-visualizer/temp_instruction_logs/`, with the package ones in subfolders named after
+their package so their cross-links still resolve. `ICON_SETUP.md` and `NAVIGATION_GUIDE.md` no longer
+ship in the VSIX.
+
+### 6. Release 0.4.0
+
+- The extension's version is **0.4.0**, and `CHANGELOG.md` has an Added / Changed / Fixed entry covering
+  everything since 0.3.2. 0.3.2 itself only changed the license name and the publishing workflow, so it
+  has no entry.
+- **The extension README** (the Marketplace page) kept its structure and voice. It gained "Who Is It For",
+  an "Event-Driven Workflows" section, "Try the Examples", the 0.4.0 features in the existing sections,
+  and 1.1.0 spec links.
+  - It names **three GIFs** still to be recorded into `arazzo-designer-extension/assets/`:
+    `v4_copilot_demo.gif`, `v4_run_demo.gif` and `v4_tls_demo.gif`. More than three was judged clutter.
+  - Marketplace images must be HTTPS and cannot be SVG. Like the existing GIFs, these load from
+    `raw.githubusercontent.com/wso2/arazzo-tools/main/...`, so they appear only once merged upstream.
+  - The README says plainly that Kafka and brokers needing a username and password are not supported yet.
+- **Suggested, not done:**
+  - exclude the demo GIFs from the VSIX, about 29.6 MB that no install needs (the README loads them from
+    GitHub; only `loader.gif` is used at run time);
+  - give the Marketplace a proper description, categories and keywords (currently `Other` and none);
+  - turn the root `README.md` into a landing page, since `development_setup.md` now holds the setup guide.
+
 ## Known Issues / Bugs (separate from the v1.1.0 phases — fix independently)
 
 > **End-of-project cleanup batch.** Best tackled together at the very end, after Phases 1–14, in one
-> final pass: (1) the final XPath push (XPath selectors + `targetSelectorType: xpath`, see Phases 4/6), (2) ~~the server-stop UI bug below~~ (could not reproduce, 2026-09-17 — see its entry), (3) executable `type: arazzo` source descriptions below, (4) the two remaining LSP validation blind spots below (goto target existence; $steps refs outside parameters), (5) JSON line mapping in the LSP parser below, (6) **the project-wide example sweep**, (7) **the user-facing documentation page** — those two moved out of Phase 12 — (8) ~~a nested workflow's spans should join the parent's trace~~ (fixed 2026-10-08), and (9) **an unresolvable `channelPath` channel should be flagged in the editor**. See below.
+> final pass: (1) the final XPath push (XPath selectors + `targetSelectorType: xpath`, see Phases 4/6), (2) ~~the server-stop UI bug below~~ (could not reproduce, 2026-09-17 — see its entry), (3) executable `type: arazzo` source descriptions below, (4) the two remaining LSP validation blind spots below (goto target existence; $steps refs outside parameters), (5) JSON line mapping in the LSP parser below, (6) **the project-wide example sweep**, (7) **the user-facing documentation page** — those two moved out of Phase 12 — (8) ~~a nested workflow's spans should join the parent's trace~~ (fixed 2026-10-08), and (9) **an unresolvable `channelPath` channel should be flagged in the editor**, and (10) **the runner
+gaps found in the Dec 2026 team review**: a handled failure still failing the run, retry targets,
+reusable actions, and a goto naming both a step and a workflow. See below.
 
 ### Externally reported issues #45–#51 (opened by @notlakshitha, Oct 2026) — all VERIFIED VALID, none fixed
 
@@ -2279,3 +2479,54 @@ workflow and execute it, threading inputs/outputs across documents. This also co
 loaded external Arazzo doc; map inputs → external workflow inputs and collect its outputs back;
 guard against cycles across documents. (The LSP already validates the external `dependsOn` form, so
 that side needs no change.)
+
+### GAP: a failure handled by a goto still fails the run, unless the handler ends it (found 2026-12-07)
+**Pre-existing runner behaviour, not fixed.** When a step fails and its `onFailure` goto sends the run to a
+handler step that succeeds, the run's final status depends on **how** it finishes:
+- the handler ends the workflow with an `end` action → **complete**;
+- the run simply reaches the last step → **error**, carrying the first failed step's message. The final
+  status loop in [runner.go](../../arazzo-designer-cli/internal/runner/runner.go) marks the run failed if
+  **any** step failed, handled or not.
+
+This is why `go-runner-test/toolshop/02-goto-and-end-actions` `goto_on_failure` and
+`03-retry-action` `retry_then_goto_fallback` fail on both the old and new runner, while user examples 04
+and 05 pass (their handler steps end with `end`). **To decide:** whether a failure that an `onFailure`
+action handled should still fail the run. The spec does not say. Changing it changes reported results,
+so it needs a deliberate decision. Until then, the docs should tell authors to finish a recovery path with
+`end`.
+
+### GAP: the runner ignores a retry action's `stepId` / `workflowId` (found 2026-12-16)
+The spec's Failure Action Object lets a `retry` name a `stepId` or `workflowId` to transfer to. The
+runner always re-runs the **current** step (`runner.go`, `ActionTypeRetry`: `continue`), so the target is
+never reached. The graph draws a Retry node for it but no path into the target, and the editor's
+never-runs check follows the runner. If the runner learns retry targets, update `checkUnreachableSteps`
+and the graph together.
+
+### GAP: the runner does not resolve reusable actions (found 2026-12-14)
+`onSuccess` / `onFailure` entries written as `reference: $components.successActions.<name>` (or
+`failureActions`) are **never taken** by the runner: [action_handler.go](../../arazzo-designer-cli/internal/runner/executor/action_handler.go)
+reads the raw entry, whose `type` is empty. The graph and the editor resolve them through `components`
+as the spec intends, so for such a workflow they can show a path the run will not take. **Fix:** resolve
+the reference in `handleSuccess` / `handleFailureInternal` before reading `type` and `criteria`.
+
+### GAP: a goto naming both a step and a workflow is read differently (found 2026-12-14)
+The spec makes `stepId` and `workflowId` mutually exclusive on an action, and the editor already reports
+it as an error. The runner takes the **workflow** ([action_handler.go](../../arazzo-designer-cli/internal/runner/executor/action_handler.go)
+checks `workflowId` first), while the graph draws the **step**. Low priority, since the document is
+invalid, but if the runner keeps accepting it, the graph should match.
+
+### NOTE: a `regex` criterion on an object context matches Go's text form, not JSON (2026-12-07)
+After the regex fix (Team review §4), a context that resolves to an object or array is turned into text
+with Go's `%v`, giving `map[id:… name:…]`, not JSON. A pattern written against the JSON text of a whole
+body, such as one expecting quotes or `:` without a space, will not match. Kept as it was, for
+compatibility. The documentation should advise matching a single value through a JSON Pointer context
+(`$response.body#/slug`) rather than a whole body.
+
+### Packaging notes (2026-12-14)
+- `build-lsp.js` and `build-cli.js` delete the old binaries before building. If the Extension
+  Development Host has the Windows `.exe` open, the build fails with `EPERM` **after** the macOS and Linux
+  binaries are already gone. Close the Extension Development Host before rebuilding. Making the script
+  build into a temporary folder and swap at the end would remove the trap.
+- The VSIX packs about 29.6 MB of demo GIFs that no install needs (Team review §6).
+- `go-runner-test/toolshop/01-basic-sequential` `shopping_cart_flow` gets a 404 from the live Toolshop
+  API, the same on the old and new runner, so the public API has most likely changed.
