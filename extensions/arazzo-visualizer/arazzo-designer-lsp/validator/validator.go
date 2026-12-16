@@ -359,6 +359,9 @@ func (v *Validator) validateSteps(workflow *parser.Workflow, doc *parser.ArazzoD
 	// Detect local (same-workflow) dependsOn cycles up front — spec §5.8.5.1 requires a resolvable order.
 	errors = append(errors, v.validateDependsOnCycles(workflow)...)
 
+	// A step no path through the workflow reaches never runs, and the diagram leaves it out.
+	errors = append(errors, v.checkUnreachableSteps(workflow, doc)...)
+
 	stepIDs := make(map[string]bool)
 
 	for stepIndex, step := range workflow.Steps {
@@ -1070,6 +1073,104 @@ func (v *Validator) checkSuccessFallthrough(step *parser.Step, workflow *parser.
 		Message:  message,
 		Severity: "information",
 	}}
+}
+
+// checkUnreachableSteps warns about a step that no run can ever reach. It walks the workflow from its
+// first step along every way the runner can move on, the same way the diagram draws the workflow:
+//   - on success: each onSuccess goto; and the next step in the list, unless an action with no
+//     criteria is always taken first (no onSuccess at all also means the next step)
+//   - on failure: each onFailure goto (with no onFailure the run ends)
+// A step it never meets cannot run, and the diagram does not show it, so the author is told why.
+// Retry stays on the current step (the runner re-runs it), and dependsOn only gates a step, so neither
+// leads anywhere new.
+func (v *Validator) checkUnreachableSteps(workflow *parser.Workflow, doc *parser.ArazzoDocument) []ValidationError {
+	steps := workflow.Steps
+	if len(steps) == 0 {
+		return nil
+	}
+	indexByID := make(map[string]int, len(steps))
+	for i, step := range steps {
+		if _, seen := indexByID[step.StepID]; !seen {
+			indexByID[step.StepID] = i
+		}
+	}
+
+	reached := make([]bool, len(steps))
+	queue := []int{0}
+	reached[0] = true
+	reach := func(i int) {
+		if i >= 0 && i < len(steps) && !reached[i] {
+			reached[i] = true
+			queue = append(queue, i)
+		}
+	}
+	reachStep := func(stepID string) {
+		if i, ok := indexByID[stepID]; ok {
+			reach(i)
+		}
+	}
+
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		step := steps[i]
+
+		alwaysTaken := false
+		for _, action := range step.OnSuccess {
+			if action.Reference != "" {
+				resolved, ok := resolveSuccessActionReference(action.Reference, doc)
+				if !ok {
+					continue // a reference that cannot be resolved is never taken
+				}
+				action = resolved
+			}
+			if action.Type == "goto" && action.StepID != "" {
+				reachStep(action.StepID)
+			}
+			if (action.Type == "goto" || action.Type == "end") && len(action.Criteria) == 0 {
+				alwaysTaken = true
+			}
+		}
+		if !alwaysTaken {
+			reach(i + 1)
+		}
+
+		for _, action := range step.OnFailure {
+			if action.Reference != "" {
+				resolved, ok := resolveFailureActionReference(action.Reference, doc)
+				if !ok {
+					continue
+				}
+				action = resolved
+			}
+			if action.Type == "goto" && action.StepID != "" {
+				reachStep(action.StepID)
+			}
+		}
+	}
+
+	var warnings []ValidationError
+	for i, step := range steps {
+		if !reached[i] {
+			warnings = append(warnings, ValidationError{
+				Line:     step.LineNumber,
+				Column:   0,
+				Message:  fmt.Sprintf("Step '%s' will never run, because no step in workflow '%s' leads to it", step.StepID, workflow.WorkflowID),
+				Severity: "warning",
+			})
+		}
+	}
+	return warnings
+}
+
+// resolveFailureActionReference looks up a '$components.failureActions.<name>' reference.
+func resolveFailureActionReference(reference string, doc *parser.ArazzoDocument) (parser.FailureAction, bool) {
+	const prefix = "$components.failureActions."
+	if doc == nil || doc.Components == nil || !strings.HasPrefix(reference, prefix) {
+		return parser.FailureAction{}, false
+	}
+	action, ok := doc.Components.FailureActions[strings.TrimPrefix(reference, prefix)]
+	return action, ok
 }
 
 // resolveSuccessActionReference looks up a '$components.successActions.<name>' reference.

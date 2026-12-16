@@ -1167,3 +1167,52 @@ func TestSuccessFallthroughNote(t *testing.T) {
 		})
 	}
 }
+
+// ---- Steps that can never run ----
+
+// A step that no path through the workflow reaches never runs (and the diagram leaves it out), so the
+// editor warns on it. Every way the runner can move on keeps a step reachable.
+func TestUnreachableStepWarning(t *testing.T) {
+	const marker = "will never run"
+	step := func(id, extra string) string {
+		return "      - stepId: " + id + "\n        operationId: op\n" + extra
+	}
+	onSuccess := func(actions string) string { return "        onSuccess:\n" + actions }
+	onFailure := func(actions string) string { return "        onFailure:\n" + actions }
+	gotoC := "          - name: toC\n            type: goto\n            stepId: c\n"
+	gotoCIfOK := gotoC + "            criteria:\n              - condition: $statusCode == 200\n"
+	endAlways := "          - name: done\n            type: end\n"
+
+	cases := []struct {
+		name, steps, components string
+		want                    []string // steps expected to be warned about
+	}{
+		{"plain flow", step("a", "") + step("b", "") + step("c", ""), "", nil},
+		{"an unconditional goto skips a step", step("a", onSuccess(gotoC)) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a goto with criteria can still fall through", step("a", onSuccess(gotoCIfOK)) + step("b", "") + step("c", ""), "", nil},
+		{"an end action stops everything after it", step("a", onSuccess(endAlways)) + step("b", "") + step("c", ""), "", []string{"b", "c"}},
+		{"a failure goto reaches a step", step("a", onSuccess(endAlways)+onFailure("          - name: recover\n            type: goto\n            stepId: c\n")) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a later step jumping back keeps it reachable", step("a", onSuccess(gotoC)) + step("b", "") + step("c", onSuccess("          - name: back\n            type: goto\n            stepId: b\n            criteria:\n              - condition: $statusCode == 202\n")), "", nil},
+		{"a retry naming a step does not lead there", step("a", onSuccess(gotoC)+onFailure("          - name: again\n            type: retry\n            stepId: b\n")) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a referenced unconditional goto skips a step", step("a", onSuccess("          - reference: $components.successActions.skip\n")) + step("b", "") + step("c", ""),
+			"components:\n  successActions:\n    skip:\n      name: skip\n      type: goto\n      stepId: c\n", []string{"b"}},
+		{"a single step", step("a", ""), "", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := diagnose(t, docWith("", c.steps)+c.components)
+			var got []string
+			for _, e := range errs {
+				if strings.Contains(e.Message, marker) {
+					if e.Severity != "warning" {
+						t.Errorf("expected a warning, got %s: %s", e.Severity, e.Message)
+					}
+					got = append(got, strings.SplitN(strings.TrimPrefix(e.Message, "Step '"), "'", 2)[0])
+				}
+			}
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Errorf("warned about %v, want %v:%s", got, c.want, dump(errs))
+			}
+		})
+	}
+}
