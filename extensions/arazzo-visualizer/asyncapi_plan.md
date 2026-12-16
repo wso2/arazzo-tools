@@ -2063,8 +2063,10 @@ The decisions behind them:
 - **Example 18 is deliberately broken**, so it shows the editor's warnings.
 - **Verified:** every file was run through the editor's own diagnostics pipeline, and every workflow was
   run with the CLI. All behave as their comments say.
-- **Open:** example 04's `neverReached` step now gets the never-runs warning, which is correct but makes
-  that example the only non-18 file with a warning. Keep it, or remove the step.
+- **Example 04 keeps its warning (decided 2026-12-16).** Its `neverReached` step sits after an
+  unconditional `end`, so the editor's never-runs warning fires on it. That is exactly what the step
+  demonstrates, and the example itself is correct, so it stays: the only user example besides 18 with a
+  warning, and on purpose.
 
 **Everything else** moved to `examples/development_testing/` (`git mv`, so history follows), and
 `examples/README.md` points users at `user_examples/`. Every path in this plan, `CLAUDE.md`, the Jaeger
