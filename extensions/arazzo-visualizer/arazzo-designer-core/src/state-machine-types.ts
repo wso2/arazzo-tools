@@ -163,3 +163,6 @@ export const onMCPStateChange: NotificationType<MCPStateChangeEvent> = { method:
 
 /** Sent from the workflow panel to the extension to open/focus the overview panel. */
 export const focusOverviewPanel: NotificationType<string> = { method: 'focusOverviewPanel' };
+
+/** Sent from the workflow panel to the extension to reveal the "Arazzo Trace Server" output channel. */
+export const showTraceOutput: NotificationType<void> = { method: 'showTraceOutput' };

@@ -177,8 +177,8 @@ workflows:
 	if !find("warning", "'disagrees'") {
 		t.Errorf("a step disagreeing with the $ref'd declaration should warn, got:%s", dump.String())
 	}
-	// Channel declares nothing and neither does the step -> the JSON-fallback notice.
-	if !find("information", "'silent'") {
-		t.Errorf("a step with nothing declared anywhere should be reported as information, got:%s", dump.String())
+	// Channel declares nothing and neither does the step -> the JSON-fallback warning.
+	if !find("warning", "'silent'") {
+		t.Errorf("a step with nothing declared anywhere should be reported as a warning, got:%s", dump.String())
 	}
 }

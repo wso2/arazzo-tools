@@ -286,11 +286,15 @@ export class PortalCreator_v2 {
         // Extract condition label from source node data
         let conditionLabel: string | undefined = undefined;
         if (source.type === 'CONDITION' && branchIndex !== undefined) {
+            // The label built with the branch, which stays right when the branches were reordered.
+            const branchLabel = source.data?.branchLabels?.[branchIndex];
             const successAction = source.data?.onSuccess?.[branchIndex];
             const failureAction = source.data?.onFailure?.[branchIndex];
             const action = successAction || failureAction;
 
-            if (action && typeof action === 'object' && 'name' in action) {
+            if (typeof branchLabel === 'string') {
+                conditionLabel = branchLabel;
+            } else if (action && typeof action === 'object' && 'name' in action) {
                 conditionLabel = action.name;
             } else if (action && typeof action === 'object' && 'reference' in action && typeof action.reference === 'string') {
                 const resolved = resolveReference(action.reference, this.definition);

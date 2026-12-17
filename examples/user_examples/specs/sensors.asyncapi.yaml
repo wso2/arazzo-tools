@@ -1,0 +1,25 @@
+asyncapi: 3.0.0
+info:
+  title: Sensor Readings
+  version: 1.0.0
+  description: A real MQTT broker (the free public HiveMQ broker). Needs internet.
+servers:
+  hivemq:
+    host: broker.hivemq.com
+    protocol: mqtt
+channels:
+  readings:
+    # The MQTT topic. It is public, so receives match on a token to skip other people's messages.
+    address: arazzo/user-examples/readings
+    messages:
+      reading:
+        contentType: application/json
+        correlationId:
+          location: $message.payload#/token
+        payload:
+          type: object
+          properties:
+            token:
+              type: string
+            celsius:
+              type: number

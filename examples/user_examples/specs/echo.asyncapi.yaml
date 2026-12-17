@@ -1,0 +1,24 @@
+asyncapi: 3.0.0
+info:
+  title: WebSocket Echo
+  version: 1.0.0
+  description: A public WebSocket server that sends every message straight back. Needs internet.
+servers:
+  echo:
+    host: echo.websocket.org
+    protocol: wss
+channels:
+  mirror:
+    address: /
+    messages:
+      echoed:
+        contentType: application/json
+        correlationId:
+          location: $message.payload#/token
+        payload:
+          type: object
+          properties:
+            token:
+              type: string
+            text:
+              type: string

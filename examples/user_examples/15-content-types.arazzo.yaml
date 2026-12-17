@@ -1,0 +1,67 @@
+# How a message's format is chosen: the step's requestBody.contentType first, then the message's own
+# contentType in the AsyncAPI document, then the document's defaultContentType. In-memory, no setup.
+
+arazzo: 1.1.0
+
+info:
+  title: Content types
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: telemetry
+    url: ./specs/telemetry.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: contentTypeTour
+    summary: Send plain text and JSON messages, and read each one back.
+    steps:
+      - stepId: sendReading
+        description: The message declares no contentType, so the document default (text/plain) is used.
+        channelPath: telemetry#/channels/readings
+        action: send
+        parameters:
+          - name: correlationId
+            in: header
+            value: reading-1
+        requestBody:
+          payload: "23.5"
+
+      - stepId: receiveReading
+        channelPath: telemetry#/channels/readings
+        action: receive
+        correlationId: reading-1
+        timeout: 2000
+        successCriteria:
+          - condition: $message.payload == "23.5"
+        outputs:
+          reading: $message.payload
+
+      - stepId: sendEvent
+        description: The step and the message both say application/json.
+        channelPath: telemetry#/channels/events
+        action: send
+        parameters:
+          - name: correlationId
+            in: header
+            value: event-1
+        requestBody:
+          contentType: application/json
+          payload:
+            kind: threshold
+            value: 30
+
+      - stepId: receiveEvent
+        channelPath: telemetry#/channels/events
+        action: receive
+        correlationId: event-1
+        timeout: 2000
+        successCriteria:
+          - condition: $message.payload.kind == "threshold"
+        outputs:
+          kind: $message.payload.kind
+          value: $message.payload.value
+    outputs:
+      reading: $steps.receiveReading.outputs.reading
+      eventKind: $steps.receiveEvent.outputs.kind
+      eventValue: $steps.receiveEvent.outputs.value

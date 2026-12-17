@@ -1,0 +1,44 @@
+# Runtime expressions beyond $steps and $inputs: $sourceDescriptions and $components read the document
+# itself, and success criteria combine checks with &&, || and !. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Runtime expressions
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+components:
+  parameters:
+    firstPage:
+      name: page
+      in: query
+      value: 1
+
+workflows:
+  - workflowId: expressionTour
+    summary: Call the API once, then report values taken from the document and the response.
+    steps:
+      - stepId: listProducts
+        operationId: getProducts
+        parameters:
+          - name: page
+            in: query
+            value: $components.parameters.firstPage.value
+        successCriteria:
+          - condition: ($statusCode == 200 || $statusCode == 201) && $response.body#/data/0/price >= 0
+          - condition: '!($statusCode == 404)'
+        outputs:
+          page: $response.body#/current_page
+          firstPrice: $response.body#/data/0/price
+    outputs:
+      operationSummary: $sourceDescriptions.toolshop.getProducts.summary
+      sourceUrl: $sourceDescriptions.toolshop.url
+      sourceType: $sourceDescriptions.toolshop.type
+      pageParameter: $components.parameters.firstPage.name
+      page: $steps.listProducts.outputs.page
+      firstPrice: $steps.listProducts.outputs.firstPrice

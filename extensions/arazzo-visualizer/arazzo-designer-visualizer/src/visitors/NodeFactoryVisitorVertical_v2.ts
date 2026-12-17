@@ -130,12 +130,16 @@ export class NodeFactoryVisitorVertical_v2 {
                     // For condition nodes, add branch label (condition name)
                     let conditionLabel: string | undefined = undefined;
                     if (node.type === 'CONDITION') {
+                        // The label built with the branch, which stays right when the branches were reordered.
+                        const branchLabel = node.data?.branchLabels?.[branchIndex];
                         // Check both success and failure action arrays for branch name
                         const successAction = node.data?.onSuccess?.[branchIndex];
                         const failureAction = node.data?.onFailure?.[branchIndex];
                         const action = successAction || failureAction;
 
-                        if (action && typeof action === 'object' && 'name' in action) {
+                        if (typeof branchLabel === 'string') {
+                            conditionLabel = branchLabel;
+                        } else if (action && typeof action === 'object' && 'name' in action) {
                             conditionLabel = action.name;
                         } else if (action && typeof action === 'object' && 'reference' in action && typeof action.reference === 'string') {
                             const resolved = resolveReference(action.reference, this.definition);

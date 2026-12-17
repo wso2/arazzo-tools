@@ -66,17 +66,15 @@ func (sc *SuccessCriteriaChecker) CheckSuccessCriteria(step map[string]interface
 
 		log.Printf("Evaluating criterion: %s (type: %s)", condition, criterionType)
 
-		// Handle context expression — resolve to raw interface{} for jsonpath,
-		// or map[string]interface{} for regex/simple.
-		criterionContext := context
+		// Handle context expression — ctxVal is what it resolves to; jsonpath falls back to the
+		// whole step context when it resolves to nothing.
 		var criterionContextRaw interface{} = context
-		if ctxExpr, ok := criterion["context"].(string); ok && ctxExpr != "" {
-			ctxVal := evaluator.EvaluateExpression(ctxExpr, state, sc.SourceDescriptions, context)
+		ctxExpr, _ := criterion["context"].(string)
+		var ctxVal interface{}
+		if ctxExpr != "" {
+			ctxVal = evaluator.EvaluateExpression(ctxExpr, state, sc.SourceDescriptions, context)
 			if ctxVal != nil {
 				criterionContextRaw = ctxVal
-				if m, ok := ctxVal.(map[string]interface{}); ok {
-					criterionContext = m
-				}
 			}
 		}
 
@@ -89,16 +87,26 @@ func (sc *SuccessCriteriaChecker) CheckSuccessCriteria(step map[string]interface
 			}
 
 		case "regex":
-			if criterionContext == nil || condition == "" {
+			if condition == "" {
 				return false
 			}
-			// Use the criterion context as the string to match
-			var ctxStr string
-			if s, ok := criterionContext["body"].(string); ok {
-				ctxStr = s
+			// The pattern is matched against the value the context resolves to (spec §5.8.11.4.2),
+			// e.g. just the slug or just the status code, never the whole response.
+			var subject interface{}
+			if ctxExpr != "" {
+				if ctxVal == nil {
+					// The spec says a null or undefined context fails the check.
+					log.Printf("Regex criterion context %s evaluated to nil", ctxExpr)
+					return false
+				}
+				subject = ctxVal
+			} else if s, ok := context["body"].(string); ok {
+				// No context (the spec requires one): match a text body, as before.
+				subject = s
 			} else {
-				ctxStr = fmt.Sprintf("%v", criterionContext)
+				subject = context
 			}
+			ctxStr := fmt.Sprintf("%v", subject)
 			re, err := regexp.Compile(condition)
 			if err != nil {
 				log.Printf("Invalid regex pattern: %s", condition)

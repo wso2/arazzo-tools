@@ -1,0 +1,49 @@
+# This file has deliberate mistakes. Open it to see the editor's checks in the Problems panel:
+# a misspelled field, a dependency that can never be met, a message with no content type, and a
+# receive that takes any message. Running it fails on purpose.
+
+arazzo: 1.1.0
+
+info:
+  title: Editor checks
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+  - name: shopEvents
+    url: ./specs/shop-events.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: provider
+    steps:
+      - stepId: listBrands
+        operationId: getBrands
+        successCriteria:
+          - condition: $statusCode == 200
+
+  - workflowId: consumer
+    steps:
+      - stepId: listProducts
+        operationId: getProducts
+        sucessCriteria:
+          - condition: $statusCode == 200
+
+      - stepId: needsProvider
+        operationId: getCategories
+        dependsOn:
+          - $workflows.provider.steps.listBrands
+
+      - stepId: saveDraft
+        channelPath: shopEvents#/channels/drafts
+        action: send
+        requestBody:
+          payload:
+            note: draft order
+
+      - stepId: takeAnyOrder
+        channelPath: shopEvents#/channels/orders
+        action: receive
+        timeout: 1000

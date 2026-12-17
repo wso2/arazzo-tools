@@ -66,7 +66,7 @@ export function createMCPServerTask(params: MCPServerTaskParams, onExit?: () => 
     const task = new vscode.Task(
         taskDefinition,
         vscode.TaskScope.Workspace,
-        'Arazzo MCP Server',
+        'Arazzo Server',
         'arazzo',
         execution
     );

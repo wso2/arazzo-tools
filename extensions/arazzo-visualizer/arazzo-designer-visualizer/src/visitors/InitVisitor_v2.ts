@@ -61,7 +61,15 @@ export class InitVisitor_v2 {
             const currentNode = this.stepNodeMap.get(step.stepId)!;     //the flowNode corresponding to the current step. 
             // --- SUCCESS PATH HANDLING ---
             if (step.onSuccess && step.onSuccess.length > 0) {
-                const successTargets = this.resolveTargets(step.onSuccess, step.stepId, 'success');
+                const { targets: successTargets, labels: successLabels } = this.resolveTargets(step.onSuccess, step.stepId, 'success');
+
+                // When every success action has criteria, none of them may match. The run then carries
+                // on to the next step (or finishes after the last one), so that is one more branch.
+                const fallback = this.successFallback(step.onSuccess, workflow, index, successTargets);
+                if (fallback) {
+                    successTargets.push(fallback);
+                    successLabels.push('otherwise');
+                }
 
                 if (successTargets.length === 1) {
                     // OPTIMIZATION: Single target - attach directly (no condition node)
@@ -72,7 +80,7 @@ export class InitVisitor_v2 {
                         `cond_success_${step.stepId}`, 
                         'CONDITION', 
                         'Success', 
-                        { count: successTargets.length, onSuccess: step.onSuccess }
+                        { count: successTargets.length, onSuccess: step.onSuccess, branchLabels: successLabels }
                     );
                     currentNode.children.push(conditionNode);
                     conditionNode.branches = successTargets.map(target => [target]);        //an array of arrays. but we only use 1 element in each inside array
@@ -94,7 +102,7 @@ export class InitVisitor_v2 {
 
             // --- FAILURE PATH HANDLING ---
             if (step.onFailure && step.onFailure.length > 0) {
-                const failureTargets = this.resolveTargets(step.onFailure, step.stepId, 'failure');        //resolve the failure targets into FlowNodes
+                const { targets: failureTargets, labels: failureLabels } = this.resolveTargets(step.onFailure, step.stepId, 'failure');        //resolve the failure targets into FlowNodes
 
                 if (failureTargets.length === 1) {
                     // OPTIMIZATION: Single target - attach directly (no condition node)
@@ -105,7 +113,7 @@ export class InitVisitor_v2 {
                         `cond_fail_${step.stepId}`, 
                         'CONDITION', 
                         'On Failure', 
-                        { count: failureTargets.length, onFailure: step.onFailure }
+                        { count: failureTargets.length, onFailure: step.onFailure, branchLabels: failureLabels }
                     );
                     currentNode.failureNode = failCond;
                     failCond.branches = failureTargets.map(target => [target]);
@@ -123,13 +131,16 @@ export class InitVisitor_v2 {
     /**
      * Resolve a list of action objects into FlowNode targets.
      * Handles: goto, end, retry, and reference actions.
+     * Also returns each target's label (its action's name). The targets are reordered (goto, retry,
+     * end), so a label must travel with its target rather than be looked up by position later.
      */
     private resolveTargets(
         actions: (SuccessActionObject | FailureActionObject | ReusableObject)[],    //an array of successAction objects. passed as step.onSuccess or step.onFailure
         currentStepId: string,
         pathType: 'success' | 'failure'
-    ): FlowNode[] {
+    ): { targets: FlowNode[]; labels: string[] } {
         const targets: FlowNode[] = [];
+        const labels: string[] = [];
 
         // First, resolve any references to get the actual action objects
         const resolvedActions = actions.map((action: any) => {
@@ -148,9 +159,28 @@ export class InitVisitor_v2 {
         const orderedActions = [...gotoActions, ...retryActions, ...endActions];
 
         orderedActions.forEach((action: any, index: number) => {
+            // Every action here adds exactly one target below, so this label lines up with it.
+            labels.push(action.name || `Branch ${index + 1}`);
 
             // Handle 'goto' action
             if (action.type === 'goto') {
+                // A goto to another workflow hands the run over to it. Draw that workflow the way a
+                // step that runs a workflow is drawn: the Arazzo logo, and a panel button to open it.
+                if (!action.stepId && action.workflowId) {
+                    targets.push(this.createNode(
+                        `goto_workflow_${pathType}_${currentStepId}_${index}`,
+                        'STEP',
+                        action.workflowId,
+                        {
+                            workflowId: action.workflowId,
+                            gotoWorkflow: true,
+                            description: action.name
+                                ? `The '${action.name}' action hands the run over to this workflow.`
+                                : 'A goto action hands the run over to this workflow.',
+                        }
+                    ));
+                    return;
+                }
                 const targetId = action.stepId || action.name;
                 if (targetId && this.stepNodeMap.has(targetId)) {
                     targets.push(this.stepNodeMap.get(targetId)!);      //no need to create flowNodes for steps as  all the steps are made into flownodes at the top of the file when creating the step NodemMap
@@ -187,7 +217,44 @@ export class InitVisitor_v2 {
             }
         });
 
-        return targets;
+        return { targets, labels };
+    }
+
+    /**
+     * The branch a run takes when the step succeeds but none of its success actions match.
+     *
+     * The runner checks the actions in order and takes the first whose criteria hold, and an action
+     * with no criteria always holds. So only when EVERY action has criteria can none of them match,
+     * and then the run continues with the next step, or finishes after the last one.
+     * Returns undefined when that cannot happen or the branch is already drawn.
+     */
+    private successFallback(
+        actions: (SuccessActionObject | ReusableObject)[],
+        workflow: ArazzoWorkflow,
+        index: number,
+        targets: FlowNode[]
+    ): FlowNode | undefined {
+        const alwaysMatches = actions.some((action: any) => {
+            const resolved: any = action.reference ? resolveReference(action.reference, this.definition) : action;
+            // Only a goto or an end is taken; anything else, or a reference that cannot be resolved,
+            // is never taken, so it cannot stop the run from moving on.
+            const taken = resolved && (resolved.type === 'goto' || resolved.type === 'end');
+            return taken && !(Array.isArray(resolved.criteria) && resolved.criteria.length > 0);
+        });
+        if (alwaysMatches) {
+            return undefined;
+        }
+
+        const nextStep = workflow.steps[index + 1];
+        if (nextStep) {
+            const nextNode = this.stepNodeMap.get(nextStep.stepId);
+            return nextNode && !targets.includes(nextNode) ? nextNode : undefined;
+        }
+        // The last step: the run just finishes, which an end action already shows.
+        if (targets.some(target => target.id.startsWith('end_'))) {
+            return undefined;
+        }
+        return this.createNode(`end_default_${workflow.steps[index].stepId}`, 'END', 'End');
     }
 
     private createNode(id: string, type: any, label: string, data?: any): FlowNode {        //this creats a flownode object for a given step

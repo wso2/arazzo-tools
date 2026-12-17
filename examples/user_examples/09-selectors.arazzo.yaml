@@ -1,0 +1,60 @@
+# Selector Objects pick values out of a JSON document with JSON Pointer or JSONPath, in outputs and in
+# parameter values. Also shows regex and JSONPath success criteria. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Selectors
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: selectFromResponses
+    summary: Read brands with selectors, then open one brand using a selector as the parameter value.
+    steps:
+      - stepId: listBrands
+        operationId: getBrands
+        successCriteria:
+          - condition: $statusCode == 200
+          # passes when the JSONPath query finds at least one brand with an id
+          - context: $response.body
+            condition: $[*].id
+            type: jsonpath
+        outputs:
+          brands: $response.body
+          firstBrandId:
+            context: $response.body
+            selector: /0/id
+            type: jsonpointer
+          allBrandNames:
+            context: $response.body
+            selector: $[*].name
+            type:
+              type: jsonpath
+              version: rfc9535
+
+      - stepId: openBrand
+        operationId: getBrand
+        parameters:
+          - name: brandId
+            in: path
+            value:
+              context: $steps.listBrands.outputs.brands
+              selector: $[0].id
+              type: jsonpath
+        successCriteria:
+          - condition: $statusCode == 200
+          # passes when the slug is only lower-case letters and dashes
+          - context: $response.body#/slug
+            condition: ^[a-z-]+$
+            type: regex
+        outputs:
+          name: $response.body#/name
+    outputs:
+      firstBrandId: $steps.listBrands.outputs.firstBrandId
+      allBrandNames: $steps.listBrands.outputs.allBrandNames
+      openedBrand: $steps.openBrand.outputs.name

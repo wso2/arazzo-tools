@@ -1,0 +1,59 @@
+# A simple REST workflow against the public Toolshop API: list brands, open one, then search products.
+# Shows path and query parameters, success criteria, step outputs and workflow outputs. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: REST basics
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: browseCatalog
+    summary: List brands, open the first one, then search products by name.
+    inputs:
+      type: object
+      properties:
+        searchTerm:
+          type: string
+          default: hammer
+    steps:
+      - stepId: listBrands
+        operationId: getBrands
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          brandId: $response.body#/0/id
+          brandName: $response.body#/0/name
+
+      - stepId: openBrand
+        operationId: getBrand
+        parameters:
+          - name: brandId
+            in: path
+            value: $steps.listBrands.outputs.brandId
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          slug: $response.body#/slug
+
+      - stepId: searchProducts
+        operationId: searchProduct
+        parameters:
+          - name: q
+            in: query
+            value: $inputs.searchTerm
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          matches: $response.body#/total
+          firstMatch: $response.body#/data/0/name
+    outputs:
+      brandName: $steps.listBrands.outputs.brandName
+      brandSlug: $steps.openBrand.outputs.slug
+      matches: $steps.searchProducts.outputs.matches
+      firstMatch: $steps.searchProducts.outputs.firstMatch

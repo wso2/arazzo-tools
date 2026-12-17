@@ -1,0 +1,61 @@
+# Step-level dependsOn is a gate: a step only runs if the steps it names already finished successfully.
+# fillCart depends on a step in its own workflow and on a step of prepare (listed in its dependsOn too).
+# In the visualizer, hover a step to light up the steps it depends on. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Step dependencies
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: prepare
+    summary: Picks the product that fillCart will add.
+    steps:
+      - stepId: pickProduct
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          productId: $response.body#/data/0/id
+    outputs:
+      productId: $steps.pickProduct.outputs.productId
+
+  - workflowId: fillCart
+    summary: Creates a cart and adds the product, but only once both prerequisites have succeeded.
+    dependsOn:
+      - prepare
+    steps:
+      - stepId: createCart
+        operationId: createCart
+        successCriteria:
+          - condition: $statusCode == 201
+        outputs:
+          cartId: $response.body#/id
+
+      - stepId: addToCart
+        operationId: addItem
+        dependsOn:
+          - createCart
+          - $workflows.prepare.steps.pickProduct
+        parameters:
+          - name: cartId
+            in: path
+            value: $steps.createCart.outputs.cartId
+        requestBody:
+          contentType: application/json
+          payload:
+            product_id: $dependencies.prepare.productId
+            quantity: 2
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          result: $response.body#/result
+    outputs:
+      cartId: $steps.createCart.outputs.cartId
+      result: $steps.addToCart.outputs.result

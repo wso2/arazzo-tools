@@ -1,0 +1,49 @@
+# Success criteria decide whether a step passed, and every one of them must hold: comparisons
+# (==, !=, >, >=, &&), a regex on a response header and a JSONPath query on the body. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Success criteria
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: checkResponses
+    summary: Check a product list in several ways, then accept an empty search as a success too.
+    steps:
+      - stepId: listProducts
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/total > 0
+          - condition: $response.body#/current_page == 1 && $response.body#/last_page >= 1
+          - condition: $response.body#/data/0/id != null
+          - context: $response.header.Content-Type
+            condition: ^application/json
+            type: regex
+          - context: $response.body
+            condition: $.data[?(@.price < 100)]
+            type: jsonpath
+        outputs:
+          total: $response.body#/total
+          firstProduct: $response.body#/data/0/name
+
+      - stepId: searchForNothing
+        operationId: searchProduct
+        parameters:
+          - name: q
+            in: query
+            value: no-such-product-xyz
+        successCriteria:
+          - condition: $statusCode == 200 && $response.body#/total == 0
+        outputs:
+          matches: $response.body#/total
+    outputs:
+      totalProducts: $steps.listProducts.outputs.total
+      firstProduct: $steps.listProducts.outputs.firstProduct
+      emptySearchMatches: $steps.searchForNothing.outputs.matches

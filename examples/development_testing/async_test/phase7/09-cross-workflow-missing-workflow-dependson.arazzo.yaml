@@ -1,0 +1,47 @@
+# Phase 7 — Scenario 9: CROSS-WORKFLOW step dependsOn WITHOUT the workflow dependency → FAILS.
+#
+# Same as scenario 6, but `consumer` does NOT list `provider` in its workflow-level `dependsOn`.
+# A step dependency is only a gate: it never runs `provider` (spec §5.8.5.1, "does not trigger
+# execution of the referenced steps"). The runner records another workflow's steps only for a
+# workflow listed DIRECTLY in the enclosing workflow's `dependsOn`, so this gate can never be met.
+#
+# EDITOR: a yellow warning on the `consume` step (listed in the Problems panel):
+#   Step 'consume': dependsOn '$workflows.provider.steps.provide' needs workflow 'provider' to have
+#   run, but 'provider' is not in workflow 'consumer''s dependsOn, so this step will always fail.
+#   Add 'provider' to the dependsOn of workflow 'consumer'
+#
+# EXPECTED RUN: run **consumer** → the `consume` step is blocked before any HTTP call:
+#   step 'consume' dependsOn '$workflows.provider.steps.provide', but workflow 'provider' has not
+#   run as a dependency
+# Fix: add `dependsOn: [provider]` to `consumer` (that is scenario 6).
+#
+# No inputs needed.
+
+arazzo: 1.1.0
+
+info:
+  title: "Phase 7 - cross-workflow step dependsOn without the workflow dependency"
+  version: "1.0.0"
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./toolshop-openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: provider
+    steps:
+      - stepId: provide
+        operationId: getBrands
+        successCriteria:
+          - condition: "$statusCode == 200"
+
+  - workflowId: consumer
+    # no workflow-level dependsOn: nothing runs `provider` before `consume`
+    steps:
+      - stepId: consume
+        operationId: getProducts
+        dependsOn:
+          - "$workflows.provider.steps.provide"   # can never be met - flagged in the editor
+        successCriteria:
+          - condition: "$statusCode == 200"

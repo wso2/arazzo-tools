@@ -1,0 +1,60 @@
+# Workflow-level dependsOn: running buyFirstProduct first runs pickProduct, then reads its outputs
+# through $dependencies. Creates a cart on the public Toolshop API and adds the product. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Workflow dependencies
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: pickProduct
+    summary: Choose the first product in the catalogue.
+    steps:
+      - stepId: listProducts
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          productId: $response.body#/data/0/id
+          productName: $response.body#/data/0/name
+    outputs:
+      productId: $steps.listProducts.outputs.productId
+      productName: $steps.listProducts.outputs.productName
+
+  - workflowId: buyFirstProduct
+    summary: Runs after pickProduct and puts its product in a new cart.
+    dependsOn:
+      - pickProduct
+    steps:
+      - stepId: createCart
+        operationId: createCart
+        successCriteria:
+          - condition: $statusCode == 201
+        outputs:
+          cartId: $response.body#/id
+
+      - stepId: addToCart
+        operationId: addItem
+        parameters:
+          - name: cartId
+            in: path
+            value: $steps.createCart.outputs.cartId
+        requestBody:
+          contentType: application/json
+          payload:
+            product_id: $dependencies.pickProduct.productId
+            quantity: 1
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          result: $response.body#/result
+    outputs:
+      product: $dependencies.pickProduct.productName
+      cartId: $steps.createCart.outputs.cartId
+      result: $steps.addToCart.outputs.result

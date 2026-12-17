@@ -17,7 +17,7 @@
  */
 
 import { Messenger } from "vscode-messenger-webview";
-import { MachineStateValue, stateChanged, vscode, getVisualizerState, VisualizerLocation, webviewReady, onFileContentUpdate, PopupMachineStateValue, popupStateChanged, PopupVisualizerLocation, getPopupVisualizerState, onParentPopupSubmitted, ParentPopupData, VisualizerAPI, SelectQuickPickItemReq, WebviewQuickPickItem, selectQuickPickItem, selectQuickPickItems, showConfirmMessage, ShowConfirmBoxReq, showInputBox, ShowWebviewInputBoxReq, showInfoNotification, showErrorNotification, onTraceEvent, WebviewTraceEvent, onMCPStateChange, MCPStateChangeEvent, focusOverviewPanel, openInputConfigPanel } from "@wso2/arazzo-designer-core";
+import { MachineStateValue, stateChanged, vscode, getVisualizerState, VisualizerLocation, webviewReady, onFileContentUpdate, PopupMachineStateValue, popupStateChanged, PopupVisualizerLocation, getPopupVisualizerState, onParentPopupSubmitted, ParentPopupData, VisualizerAPI, SelectQuickPickItemReq, WebviewQuickPickItem, selectQuickPickItem, selectQuickPickItems, showConfirmMessage, ShowConfirmBoxReq, showInputBox, ShowWebviewInputBoxReq, showInfoNotification, showErrorNotification, onTraceEvent, WebviewTraceEvent, onMCPStateChange, MCPStateChangeEvent, focusOverviewPanel, openInputConfigPanel, showTraceOutput } from "@wso2/arazzo-designer-core";
 import { HOST_EXTENSION } from "vscode-messenger-common";
 import { VisualizerRpcClient } from "./rpc-clients/visualizer/rpc-client";
 
@@ -103,6 +103,10 @@ export class RpcClient {
 
     focusOverviewPanel(fileUri: string): void {
         this.messenger.sendNotification(focusOverviewPanel, HOST_EXTENSION, fileUri);
+    }
+
+    showTraceOutput(): void {
+        this.messenger.sendNotification(showTraceOutput, HOST_EXTENSION);
     }
 }
 

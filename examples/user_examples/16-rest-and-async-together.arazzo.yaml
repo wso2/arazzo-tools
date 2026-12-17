@@ -1,0 +1,54 @@
+# REST and AsyncAPI steps in one workflow: look a product up on the Toolshop API, publish an order
+# event for it, then receive that event. The REST call needs internet; the messaging is in-memory.
+
+arazzo: 1.1.0
+
+info:
+  title: REST and async together
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+  - name: shopEvents
+    url: ./specs/shop-events.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: orderFromCatalog
+    summary: Fetch a product over REST, then announce and receive an order for it.
+    steps:
+      - stepId: findProduct
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          productId: $response.body#/data/0/id
+          productName: $response.body#/data/0/name
+
+      - stepId: announceOrder
+        operationId: placeOrder
+        parameters:
+          - name: correlationId
+            in: header
+            value: $steps.findProduct.outputs.productId
+        requestBody:
+          payload:
+            orderId: ORD-REST-1
+            productId: $steps.findProduct.outputs.productId
+            product: $steps.findProduct.outputs.productName
+            quantity: 1
+
+      - stepId: confirmOrder
+        operationId: receiveOrder
+        correlationId: $steps.findProduct.outputs.productId
+        timeout: 2000
+        successCriteria:
+          - condition: $message.payload.productId == $steps.findProduct.outputs.productId
+        outputs:
+          orderId: $message.payload.orderId
+          product: $message.payload.product
+    outputs:
+      orderId: $steps.confirmOrder.outputs.orderId
+      product: $steps.confirmOrder.outputs.product

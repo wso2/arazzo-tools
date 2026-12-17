@@ -30,7 +30,10 @@ holds the end-of-project cleanup batch. Read it before doing any v1.1.0 work.
   (see `src/mcp/mcpServerRunner.ts`, `src/extension.ts`).
 - `extensions/arazzo-visualizer/arazzo-designer-core/` — TS interfaces (`arazzoInterface.ts` is the
   v1.1.0 model reference).
-- `examples/async_test/` — per-phase runnable/verification examples (`phase1/`, `phase2_validation/`,
+- `examples/user_examples/` — the user-facing examples (one feature each, runnable with default
+  inputs). `examples/development_testing/` holds everything used while building the tool; no code or
+  test reads either folder.
+- `examples/development_testing/async_test/` — per-phase runnable/verification examples (`phase1/`, `phase2_validation/`,
   `phase3_selfResolution/`, `phase4_selectors/`, `phase5/`), each with a README. They use the live
   Toolshop API (`api.practicesoftwaretesting.com`) — internet required.
 
@@ -84,6 +87,6 @@ holds the end-of-project cleanup batch. Read it before doing any v1.1.0 work.
   `wso2/arazzo-tools`). PRs stack on the previous phase branch; after upstream squash-merges,
   rebase the next branch onto upstream main (`--force-with-lease`).
 - After implementing a phase: verify with build/vet/full tests on BOTH Go modules, add runnable
-  examples under `examples/async_test/phase<N>/` with a README, and update `asyncapi_plan.md`
+  examples under `examples/development_testing/async_test/phase<N>/` with a README, and update `asyncapi_plan.md`
   status + the per-phase notes.
 - The user is newer to Go — when asked to explain, explain simply with concrete examples first.

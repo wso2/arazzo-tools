@@ -106,6 +106,11 @@ export class TracerServer {
         return this.events;
     }
 
+    /** Reveal the "Arazzo Trace Server" output channel, keeping focus where it is. */
+    showOutput(): void {
+        this.outputChannel.show(true);
+    }
+
     /** Clear stored events. */
     clearEvents(): void {
         this.events = [];

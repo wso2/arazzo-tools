@@ -1,0 +1,58 @@
+# Two orders are waiting on the same channel. The receive's correlationId picks the one we want, read
+# from the header the AsyncAPI document names for it, not just the first in line. In-memory, no setup.
+
+arazzo: 1.1.0
+
+info:
+  title: Correlation IDs
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: shopEvents
+    url: ./specs/shop-events.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: pickTheRightOrder
+    summary: Publish two orders, then receive only the one whose id matches the input.
+    inputs:
+      type: object
+      properties:
+        wantedOrder:
+          type: string
+          default: ORD-2
+    steps:
+      - stepId: publishFirst
+        operationId: placeOrder
+        parameters:
+          - name: correlationId
+            in: header
+            value: ORD-1
+        requestBody:
+          payload:
+            orderId: ORD-1
+            product: Pliers
+
+      - stepId: publishSecond
+        operationId: placeOrder
+        parameters:
+          - name: correlationId
+            in: header
+            value: ORD-2
+        requestBody:
+          payload:
+            orderId: ORD-2
+            product: Wrench
+
+      - stepId: receiveWanted
+        operationId: receiveOrder
+        correlationId: $inputs.wantedOrder
+        timeout: 2000
+        successCriteria:
+          - condition: $message.payload.orderId == $inputs.wantedOrder
+        outputs:
+          orderId: $message.payload.orderId
+          product: $message.payload.product
+    outputs:
+      orderId: $steps.receiveWanted.outputs.orderId
+      product: $steps.receiveWanted.outputs.product

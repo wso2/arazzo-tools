@@ -79,6 +79,47 @@ const FieldValue = styled.div`
     border-left: 3px solid var(--vscode-textBlockQuote-border);
 `;
 
+// A button that opens another workflow: an outlined box in the link colour with
+// an arrow on the right, filled in on hover and pressed down on click.
+const FieldValueButton = styled.button`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    color: var(--vscode-textLink-foreground);
+    font-family: var(--vscode-editor-font-family);
+    font-size: 12px;
+    background: var(--vscode-textBlockQuote-background);
+    padding: 6px 10px;
+    border: 1px solid var(--vscode-textLink-foreground);
+    border-radius: 4px;
+    box-shadow: 0 1px 2px var(--vscode-widget-shadow);
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+    .codicon {
+        flex-shrink: 0;
+        transition: transform 0.1s ease;
+    }
+    &:hover {
+        color: var(--vscode-textLink-activeForeground);
+        background: var(--vscode-list-hoverBackground);
+        text-decoration: underline;
+    }
+    &:hover .codicon {
+        transform: translateX(2px);
+    }
+    &:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+    &:focus-visible {
+        outline: 1px solid var(--vscode-focusBorder);
+        outline-offset: 1px;
+    }
+`;
+
 const ArrayItemContainer = styled.div`
     margin-top: 4px;
     border-radius: 4px;
@@ -236,9 +277,11 @@ interface NodePropertiesPanelProps {
     definition?: ArazzoDefinition | undefined;
     traceSpans?: WebviewTraceEvent[];
     forceTab?: 'properties' | 'logs';
+    /** Open another workflow of this document in the workflow view. */
+    onOpenWorkflow?: (workflowId: string) => void;
 }
 
-export function NodePropertiesPanel({ node, workflow, definition, traceSpans, forceTab }: NodePropertiesPanelProps) {
+export function NodePropertiesPanel({ node, workflow, definition, traceSpans, forceTab, onOpenWorkflow }: NodePropertiesPanelProps) {
     const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['general']));
     const [expandedArrayItems, setExpandedArrayItems] = useState<Set<string>>(new Set());
     const [activeTab, setActiveTab] = useState<'properties' | 'logs'>('properties');
@@ -477,21 +520,37 @@ export function NodePropertiesPanel({ node, workflow, definition, traceSpans, fo
         );
     };
 
-    const renderMarkdownSection = (title: string, fields: Array<{ label: string; value: string }>, sectionId: string) => {
+    // A string value is shown as markdown; anything else (e.g. a button) as it is.
+    const renderMarkdownSection = (title: string, fields: Array<{ label: string; value: React.ReactNode }>, sectionId: string) => {
         return (
             <MinimalSection key={sectionId}>
                 <MinimalSectionHeader>{title}</MinimalSectionHeader>
                 {fields.map(({ label, value }) => (
                     <MinimalField key={label}>
                         <MinimalFieldLabel>{label}</MinimalFieldLabel>
-                        <MarkdownContent>
-                            <ReactMarkdown>{value}</ReactMarkdown>
-                        </MarkdownContent>
+                        {typeof value === 'string' ? (
+                            <MarkdownContent>
+                                <ReactMarkdown>{value}</ReactMarkdown>
+                            </MarkdownContent>
+                        ) : value}
                     </MinimalField>
                 ))}
             </MinimalSection>
         );
     };
+
+    // Only a workflow of this document can be opened; a `$sourceDescriptions.…`
+    // reference or an unknown id cannot.
+    const canOpenWorkflow = (workflowId: string) =>
+        !!onOpenWorkflow && !!definition?.workflows?.some(w => w.workflowId === workflowId);
+
+    // A button that opens the given workflow in the workflow view.
+    const renderWorkflowButton = (workflowId: string, key?: React.Key, style?: React.CSSProperties) => (
+        <FieldValueButton key={key} type="button" title={`Open workflow '${workflowId}'`} style={style} onClick={() => onOpenWorkflow!(workflowId)}>
+            <span>{workflowId}</span>
+            <i className="codicon codicon-arrow-right" aria-hidden="true" />
+        </FieldValueButton>
+    );
 
     // If start node — render workflow details (uses the same styling as other sections)
     if (node.type === 'startNode') {
@@ -521,6 +580,20 @@ export function NodePropertiesPanel({ node, workflow, definition, traceSpans, fo
                         )}
                     </SectionContent>
                 </Section>
+                {/* Workflow-level dependsOn: the workflows that run before this one */}
+                {Array.isArray(wf.dependsOn) && wf.dependsOn.length > 0 &&
+                    renderSimpleSection(
+                        'Depends On',
+                        <>
+                            {wf.dependsOn.map((dep, i) => {
+                                const depId = String(dep);
+                                return canOpenWorkflow(depId)
+                                    ? renderWorkflowButton(depId, i, { marginBottom: 4 })
+                                    : <FieldValue key={i} style={{ marginBottom: 4 }}>{depId}</FieldValue>;
+                            })}
+                        </>,
+                        'workflowDependsOn'
+                    )}
                 {wf.inputs && typeof wf.inputs === 'object' && (
                     (() => {
                         let schema = wf.inputs as any;
@@ -898,10 +971,17 @@ export function NodePropertiesPanel({ node, workflow, definition, traceSpans, fo
 
     // Operation Details
     if (stepData.operationId || stepData.operationPath || stepData.workflowId) {
-        const fields: Array<{ label: string; value: string }> = [];
+        const fields: Array<{ label: string; value: React.ReactNode }> = [];
         if (stepData.operationId) fields.push({ label: 'Operation ID', value: String(stepData.operationId) });
         if (stepData.operationPath) fields.push({ label: 'Operation Path', value: String(stepData.operationPath) });
-        if (stepData.workflowId) fields.push({ label: 'Workflow ID', value: String(stepData.workflowId) });
+        if (stepData.workflowId) {
+            // A nested workflow of this file is a button that opens it.
+            const nestedId = String(stepData.workflowId);
+            fields.push({
+                label: 'Workflow ID',
+                value: canOpenWorkflow(nestedId) ? renderWorkflowButton(nestedId) : nestedId,
+            });
+        }
         sections.push(renderMarkdownSection('Operation Details', fields, 'operation'));
     }
 

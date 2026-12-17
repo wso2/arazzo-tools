@@ -574,13 +574,26 @@ func (r *ArazzoRunner) executeWorkflowInTrace(workflowID string, inputs map[stri
 					case models.ActionTypeEnd:
 						log.Printf("Workflow ended by fallback action after retry exhaustion at step %s", stepID)
 						outputs := r.resolveWorkflowOutputs(wf, state)
-						endWorkflow(telemetry.SpanStatusError, "retry exhausted")
+						// Say which step gave up, after how many retries, and why its last attempt
+						// failed. The class is that attempt's own: retrying does not change the cause.
+						retries := fmt.Sprintf("%d retries", retryCount[key])
+						if retryCount[key] == 1 {
+							retries = "1 retry"
+						}
+						reason := fmt.Sprintf("step '%s' failed after %s", stepID, retries)
+						if result.Error != "" {
+							reason = fmt.Sprintf("%s: %s", reason, result.Error)
+						}
+						endWorkflow(telemetry.SpanStatusError, reason)
 						return &models.WorkflowExecutionResult{
 							Status:      models.WorkflowStatusError,
 							WorkflowID:  workflowID,
 							Outputs:     outputs,
 							StepOutputs: r.collectStepOutputs(state),
+							StepsStatus: state.StepsStatus,
 							Inputs:      inputs,
+							Error:       reason,
+							ErrorClass:  result.ErrorClass,
 						}
 					case models.ActionTypeGoto:
 						if fallbackAction.WorkflowID != "" {

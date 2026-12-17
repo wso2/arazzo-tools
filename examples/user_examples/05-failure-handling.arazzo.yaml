@@ -1,0 +1,83 @@
+# What happens when a step fails. In handleNotFound, an onFailure action with criteria sends a 404 to a
+# handler step, which ends the run cleanly. The other two workflows fail on purpose: one has a success
+# criterion that cannot hold, the other gives up after its retries. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Failure handling
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: handleNotFound
+    summary: Ask for a product that does not exist and recover from the 404.
+    steps:
+      - stepId: getProduct
+        operationId: getProduct
+        parameters:
+          - name: productId
+            in: path
+            value: does-not-exist
+        successCriteria:
+          - condition: $statusCode == 200
+        onFailure:
+          - name: notFound
+            type: goto
+            stepId: suggestAlternatives
+            criteria:
+              - condition: $statusCode == 404
+          - name: anythingElse
+            type: end
+
+      - stepId: relatedProducts
+        description: Skipped, because the 404 jumps straight to suggestAlternatives.
+        operationId: getRelatedProducts
+        parameters:
+          - name: productId
+            in: path
+            value: does-not-exist
+
+      - stepId: suggestAlternatives
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          suggestion: $response.body#/data/0/name
+        onSuccess:
+          - name: handled
+            type: end
+    outputs:
+      suggestion: $steps.suggestAlternatives.outputs.suggestion
+
+  - workflowId: failsOnUnmetCriteria
+    summary: Fails on purpose - the brand name check can never pass and there is no onFailure.
+    steps:
+      - stepId: listBrands
+        operationId: getBrands
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/0/name == "No Such Brand"
+
+  - workflowId: failsAfterRetries
+    summary: Fails on purpose - retries twice, then ends the run as a failure.
+    steps:
+      - stepId: getProduct
+        operationId: getProduct
+        parameters:
+          - name: productId
+            in: path
+            value: does-not-exist
+        successCriteria:
+          - condition: $statusCode == 200
+        onFailure:
+          - name: tryAgain
+            type: retry
+            retryAfter: 1
+            retryLimit: 2
+          - name: giveUp
+            type: end

@@ -1,0 +1,65 @@
+# Builds a request body from a template and fills in parts of it with replacements: one target is a
+# JSON Pointer, the other a JSONPath, and one value comes from a selector. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Payload replacements
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: addWithReplacements
+    summary: Add the first catalogue product to a new cart, filling the body in with replacements.
+    inputs:
+      type: object
+      properties:
+        quantity:
+          type: integer
+          default: 3
+    steps:
+      - stepId: listProducts
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          products: $response.body
+
+      - stepId: createCart
+        operationId: createCart
+        successCriteria:
+          - condition: $statusCode == 201
+        outputs:
+          cartId: $response.body#/id
+
+      - stepId: addToCart
+        operationId: addItem
+        parameters:
+          - name: cartId
+            in: path
+            value: $steps.createCart.outputs.cartId
+        requestBody:
+          contentType: application/json
+          payload:
+            product_id: PLACEHOLDER
+            quantity: 0
+          replacements:
+            - target: /product_id
+              value:
+                context: $steps.listProducts.outputs.products
+                selector: /data/0/id
+                type: jsonpointer
+            - target: $.quantity
+              targetSelectorType: jsonpath
+              value: $inputs.quantity
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          result: $response.body#/result
+    outputs:
+      cartId: $steps.createCart.outputs.cartId
+      result: $steps.addToCart.outputs.result

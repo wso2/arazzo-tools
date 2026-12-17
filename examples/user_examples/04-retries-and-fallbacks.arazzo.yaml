@@ -1,0 +1,56 @@
+# Controls the flow with onSuccess / onFailure actions: a request for a missing product is retried,
+# then the workflow jumps (goto) to a fallback step, and ends early once that step succeeds. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Retries and fallbacks
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: findProductWithFallback
+    summary: Try a product that does not exist, retry once, then fall back to the product list.
+    steps:
+      - stepId: getMissingProduct
+        operationId: getProduct
+        parameters:
+          - name: productId
+            in: path
+            value: does-not-exist
+        successCriteria:
+          - condition: $statusCode == 200
+        onFailure:
+          - name: retryOnce
+            type: retry
+            retryAfter: 1
+            retryLimit: 1
+          - name: useFallback
+            type: goto
+            stepId: listProducts
+
+      - stepId: skippedStep
+        description: Never runs, because the failure above jumps straight to listProducts.
+        operationId: getCategories
+        successCriteria:
+          - condition: $statusCode == 200
+
+      - stepId: listProducts
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          firstProduct: $response.body#/data/0/name
+        onSuccess:
+          - name: stopHere
+            type: end
+
+      - stepId: neverReached
+        description: Never runs, because listProducts ends the workflow.
+        operationId: getBrands
+    outputs:
+      fallbackProduct: $steps.listProducts.outputs.firstProduct

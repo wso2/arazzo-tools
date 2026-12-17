@@ -24,7 +24,6 @@ import {
     ReactFlow,
     Background,
     BackgroundVariant,
-    Controls,
     useNodesState,
     useEdgesState,
     Node,
@@ -32,15 +31,16 @@ import {
     addEdge,
     Connection,
     MarkerType,
+    Panel,
 } from '@xyflow/react';
 // @ts-ignore
 import '@xyflow/react/dist/style.css';
 import { buildGraphFromWorkflow } from './graphBuilder';
 import { nodeTypes } from '../../components/nodes';
 import { PlannedPathEdge } from '../../components/edges';
-import { SidePanel, SidePanelTitleContainer, SidePanelBody, Button, Codicon, ThemeColors } from "@wso2/ui-toolkit";
-import styled from "@emotion/styled";
+import { SidePanel, SidePanelTitleContainer, SidePanelBody, Codicon, ThemeColors } from "@wso2/ui-toolkit";
 import * as C from '../../constants/nodeConstants';
+import { DataValue, StyledButton, ThemedControls, CanvasButton, LoaderContainer, Spinner, LoaderText } from './WorkflowView.styles';
 import { NodePropertiesPanel } from './NodePropertiesPanel';
 import { WorkflowSelectionScreen } from './WorkflowSelectionScreen';
 import { WorkflowTitleBar } from './WorkflowTitleBar';
@@ -52,92 +52,6 @@ interface WorkflowViewProps {
     fileUri: string;
     workflowId?: string;
 }
-
-const NodeDataContainer = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-`;
-
-const DataSection = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-`;
-
-const DataLabel = styled.div`
-    font-weight: 600;
-    font-size: 13px;
-    color: var(--vscode-foreground);
-    margin-bottom: 4px;
-`;
-
-const DataValue = styled.div`
-    font-size: 12px;
-    color: var(--vscode-descriptionForeground);
-    padding: 8px;
-    background-color: var(--vscode-textBlockQuote-background);
-    border-radius: 4px;
-    font-family: var(--vscode-editor-font-family);
-    white-space: pre-wrap;
-    word-break: break-word;
-`;
-
-const JsonValue = styled.pre`
-    font-size: 12px;
-    color: var(--vscode-descriptionForeground);
-    padding: 8px;
-    background-color: var(--vscode-textBlockQuote-background);
-    border-radius: 4px;
-    font-family: var(--vscode-editor-font-family);
-    white-space: pre-wrap;
-    word-break: break-word;
-    margin: 0;
-    overflow-x: auto;
-`;
-
-const StyledButton = styled(Button)`
-    border-radius: 5px;
-`;
-
-const ThemedControls = styled(Controls)`
-    --xy-controls-button-background-color: var(--vscode-editorWidget-background);
-    --xy-controls-button-background-color-hover: var(--vscode-list-hoverBackground);
-    --xy-controls-button-color: var(--vscode-editorWidget-foreground);
-    --xy-controls-button-color-hover: var(--vscode-editorWidget-foreground);
-    --xy-controls-button-border-color: var(--vscode-editorWidget-border);
-    --xy-controls-box-shadow: 0 0 2px 1px var(--vscode-widget-shadow);
-`;
-
-const LoaderContainer = styled.div`
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    width: 100%;
-    background-color: var(--vscode-editor-background);
-`;
-
-const Spinner = styled.div`
-    width: 50px;
-    height: 50px;
-    border: 4px solid var(--vscode-editor-foreground);
-    border-top-color: transparent;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-
-    @keyframes spin {
-        to { transform: rotate(360deg); }
-    }
-`;
-
-const LoaderText = styled.div`
-    margin-top: 20px;
-    color: var(--vscode-editor-foreground);
-    font-family: var(--vscode-font-family);
-    font-size: 14px;
-`;
 
 // ---------------------------------------------------------------------------
 // Path-finding utility (pure, no React dependency)
@@ -783,6 +697,20 @@ export function WorkflowView(props: WorkflowViewProps) {
         rpcClient?.focusOverviewPanel(fileUri);
     }, [rpcClient, fileUri]);
 
+    // Open another workflow of this file, the same way the Overview does.
+    const handleOpenWorkflow = useCallback((workflowId: string) => {
+        rpcClient?.getVisualizerRpcClient().openView({
+            type: EVENT_TYPE.OPEN_VIEW,
+            location: { view: MACHINE_VIEW.Workflow, documentUri: fileUri, identifier: workflowId },
+        });
+    }, [rpcClient, fileUri]);
+
+    const handleViewTraces = useCallback((e: React.MouseEvent) => {
+        // Keep the click off the canvas, whose click handler would close an open side panel
+        e.stopPropagation();
+        rpcClient?.showTraceOutput();
+    }, [rpcClient]);
+
     const toggleOrientation = useCallback(() => {
         setIsVertical(prev => !prev);
     }, []);
@@ -1034,6 +962,11 @@ export function WorkflowView(props: WorkflowViewProps) {
             >
                 {/* Background dots provided by container CSS to match bi-diagram */}
                 <ThemedControls showInteractive={false} />
+                <Panel position="top-right">
+                    <CanvasButton type="button" title="Open the Arazzo Trace Server output" onClick={handleViewTraces}>
+                        View traces
+                    </CanvasButton>
+                </Panel>
             </ReactFlow>
             <SidePanel
                 isOpen={isPanelOpen}
@@ -1049,14 +982,14 @@ export function WorkflowView(props: WorkflowViewProps) {
             >
                 <SidePanelTitleContainer>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        {selectedNode ? (selectedNode.data?.stepId ?? selectedNode.data?.step?.stepId ?? 'Properties') : 'Properties'}
+                        {selectedNode ? (selectedNode.data?.stepId ?? selectedNode.data?.step?.stepId ?? (selectedNode.data?.gotoWorkflow ? selectedNode.data?.label : undefined) ?? 'Properties') : 'Properties'}
                     </div>
                     <StyledButton data-testid="close-panel-btn" appearance="icon" onClick={handleClosePanel}>
                         <Codicon name="close" />
                     </StyledButton>
                 </SidePanelTitleContainer>
                 <SidePanelBody onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-                    <NodePropertiesPanel node={selectedNode} workflow={workflow} definition={arazzoDefinition} traceSpans={traceSpans} forceTab={forcedPanelTab} />
+                    <NodePropertiesPanel node={selectedNode} workflow={workflow} definition={arazzoDefinition} traceSpans={traceSpans} forceTab={forcedPanelTab} onOpenWorkflow={handleOpenWorkflow} />
                 </SidePanelBody>
             </SidePanel>
             <SidePanel

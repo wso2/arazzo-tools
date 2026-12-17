@@ -20,7 +20,7 @@ import { WebviewView, WebviewPanel, window, QuickPickItem, commands, ExtensionCo
 import { Messenger } from 'vscode-messenger';
 import { StateMachine } from './stateMachine';
 import { COMMANDS } from './constants';
-import { stateChanged, getVisualizerState, VisualizerLocation, getPopupVisualizerState, PopupVisualizerLocation, popupStateChanged, selectQuickPickItem, WebviewQuickPickItem, selectQuickPickItems, showConfirmMessage, showInputBox, showInfoNotification, showErrorNotification, onTraceEvent, onMCPStateChange, MCPStateChangeEvent, focusOverviewPanel, EVENT_TYPE, MACHINE_VIEW } from '@wso2/arazzo-designer-core';
+import { stateChanged, getVisualizerState, VisualizerLocation, getPopupVisualizerState, PopupVisualizerLocation, popupStateChanged, selectQuickPickItem, WebviewQuickPickItem, selectQuickPickItems, showConfirmMessage, showInputBox, showInfoNotification, showErrorNotification, onTraceEvent, onMCPStateChange, MCPStateChangeEvent, focusOverviewPanel, showTraceOutput, EVENT_TYPE, MACHINE_VIEW } from '@wso2/arazzo-designer-core';
 import { openView } from './stateMachine';
 import { TracerServer } from './mcp/tracing';
 import { VisualizerWebview } from './visualizer/webview';
@@ -81,7 +81,12 @@ export class RPCLayer {
 
         // Handle focus-overview-panel request from the workflow panel webview
         RPCLayer._messenger.onNotification(focusOverviewPanel, (fileUri: string) => {
-            commands.executeCommand(COMMANDS.OPEN_WELCOME, fileUri);
+            commands.executeCommand(COMMANDS.ARAZZO_VISUALIZE, fileUri);
+        });
+
+        // "View traces" in the workflow panel: reveal the trace server's output channel
+        RPCLayer._messenger.onNotification(showTraceOutput, () => {
+            TracerServer.getInstance().showOutput();
         });
 
         // Forward trace events from the tracer server to the webview

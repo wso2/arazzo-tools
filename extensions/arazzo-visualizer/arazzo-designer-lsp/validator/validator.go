@@ -359,9 +359,12 @@ func (v *Validator) validateSteps(workflow *parser.Workflow, doc *parser.ArazzoD
 	// Detect local (same-workflow) dependsOn cycles up front — spec §5.8.5.1 requires a resolvable order.
 	errors = append(errors, v.validateDependsOnCycles(workflow)...)
 
+	// A step no path through the workflow reaches never runs, and the diagram leaves it out.
+	errors = append(errors, v.checkUnreachableSteps(workflow, doc)...)
+
 	stepIDs := make(map[string]bool)
 
-	for _, step := range workflow.Steps {
+	for stepIndex, step := range workflow.Steps {
 		// Check for duplicate stepId
 		if stepIDs[step.StepID] {
 			errors = append(errors, ValidationError{
@@ -553,6 +556,9 @@ func (v *Validator) validateSteps(workflow *parser.Workflow, doc *parser.ArazzoD
 
 		// Validate dependsOn references (spec §5.8.5)
 		errors = append(errors, v.validateDependsOn(&step, workflow, doc)...)
+
+		// Where the run goes when the step succeeds but none of its success actions match.
+		errors = append(errors, v.checkSuccessFallthrough(&step, workflow, stepIndex, doc)...)
 
 		// The AsyncAPI operation a step targets declares its own direction. When the step ALSO writes
 		// `action`, the two must agree — at runtime the operation wins and the step's action is
@@ -815,7 +821,7 @@ func (v *Validator) validateComponentKeys(doc *parser.ArazzoDocument) []Validati
 //
 //  1. Neither declares one. Legal, and the runtime falls back to JSON — but that is an assumption
 //     nothing in either document states, and it is wrong for a channel that really carries text.
-//     Reported as information: the document is correct, it is just silent.
+//     Reported as a warning so the author sees it and states the format explicitly.
 //  2. The document declares MORE THAN ONE. Nothing then says which one this message is, so the runtime
 //     picks the first deterministically. That is a guess, and worth surfacing before it runs.
 //  3. (send only) Both declare one and they disagree. The step wins, so the message goes out in a
@@ -848,15 +854,15 @@ func (v *Validator) validateMessageContentType(step *parser.Step) []ValidationEr
 	if stepContentType == "" {
 		switch {
 		case len(declared) == 0:
-			message := fmt.Sprintf("Step '%s': the AsyncAPI document declares no 'contentType' for this channel — an incoming message that carries none itself will be decoded as 'application/json'", step.StepID)
+			message := fmt.Sprintf("Step '%s': 'contentType' is not declared in the AsyncAPI document, so an incoming message that carries none itself will be decoded as 'application/json'. Declare it on the channel's message in the AsyncAPI document", step.StepID)
 			if sending {
-				message = fmt.Sprintf("Step '%s': no 'contentType' on the requestBody and the AsyncAPI document declares none for this channel — the message will be serialized as 'application/json'", step.StepID)
+				message = fmt.Sprintf("Step '%s': 'contentType' is not declared in the step or the AsyncAPI document, so the message will be serialized as 'application/json'. Set 'contentType' on the requestBody, or declare it on the channel's message in the AsyncAPI document", step.StepID)
 			}
 			return []ValidationError{{
 				Line:     step.LineNumber,
 				Column:   0,
 				Message:  message,
-				Severity: "information",
+				Severity: "warning",
 			}}
 		case len(declared) > 1:
 			message := fmt.Sprintf("Step '%s': the AsyncAPI document declares more than one contentType for this channel (%s) — an incoming message that carries none itself will be decoded as '%s'; declare one format per channel so the decoder is unambiguous", step.StepID, strings.Join(declared, ", "), declared[0])
@@ -962,6 +968,45 @@ func (v *Validator) validateCorrelationLocation(step *parser.Step) []ValidationE
 	}}
 }
 
+// checkCrossWorkflowDependencyRuns reports a `$workflows.<wf>.steps.<step>` step dependency that can
+// never be satisfied, because nothing runs workflow <wf> before this step.
+//
+// A step dependency is only a gate: it "does not trigger execution of the referenced steps" (spec
+// §5.8.5.1). The runner records another workflow's step results only for a workflow listed DIRECTLY in
+// the enclosing workflow's `dependsOn` (which does run it first, §5.8.4.1). So without that entry the
+// step always fails at run time with "workflow '<wf>' has not run as a dependency". A dependency of a
+// dependency does not count, and neither does running <wf> as a nested step.
+//
+// The `$workflows.` form naming this same workflow fails the same way, but the fix there is the bare
+// stepId, not a self-dependency (which would be a cycle).
+//
+// A warning rather than an error: the spec does not require the listing itself (it follows from how
+// the runner works), so the document is legal; it just cannot pass when run.
+func checkCrossWorkflowDependencyRuns(step *parser.Step, workflow *parser.Workflow, dep, refWfID, refStepID string) *ValidationError {
+	if workflow == nil {
+		return nil
+	}
+	if refWfID == workflow.WorkflowID {
+		return &ValidationError{
+			Line:     step.LineNumber,
+			Column:   0,
+			Message:  fmt.Sprintf("Step '%s': dependsOn '%s' points at this same workflow, so it will never be satisfied. Use the bare stepId '%s' instead", step.StepID, dep, refStepID),
+			Severity: "warning",
+		}
+	}
+	for _, wfDep := range workflow.DependsOn {
+		if strings.TrimSpace(wfDep) == refWfID {
+			return nil
+		}
+	}
+	return &ValidationError{
+		Line:     step.LineNumber,
+		Column:   0,
+		Message:  fmt.Sprintf("Step '%s': dependsOn '%s' needs workflow '%s' to have run, but '%s' is not in workflow '%s''s dependsOn, so this step will always fail. Add '%s' to the dependsOn of workflow '%s'", step.StepID, dep, refWfID, refWfID, workflow.WorkflowID, refWfID, workflow.WorkflowID),
+		Severity: "warning",
+	}
+}
+
 // containsMediaType reports whether the document declares this wire format for the channel, comparing
 // the way the runtime's registry keys on it so equivalent spellings never read as a disagreement.
 func containsMediaType(declared []string, contentType string) bool {
@@ -978,6 +1023,166 @@ func containsMediaType(declared []string, contentType string) bool {
 //  1. Bare stepId — must exist in the same workflow
 //  2. $workflows.<workflowId>.steps.<stepId> — both IDs must exist in this document
 //  3. $sourceDescriptions.<name>.<workflowId>.steps.<stepId> — external; only format is checked
+// checkSuccessFallthrough says where the run goes when a step succeeds but none of its onSuccess
+// actions match. The runner checks the actions in order and takes the first whose criteria hold, and an
+// action with no criteria always holds. So only when EVERY action has criteria can none of them match,
+// and then the run quietly continues with the next step, which may be a step meant for another path.
+// The note says so while writing. It is information, not a warning: carrying on is often intended.
+// It stays quiet when an action already goes to that next step (or, on the last step, ends the
+// workflow), because then the author has clearly allowed for it. The diagram draws the same branch.
+func (v *Validator) checkSuccessFallthrough(step *parser.Step, workflow *parser.Workflow, stepIndex int, doc *parser.ArazzoDocument) []ValidationError {
+	if len(step.OnSuccess) == 0 {
+		return nil
+	}
+
+	nextStepID := ""
+	if stepIndex+1 < len(workflow.Steps) {
+		nextStepID = workflow.Steps[stepIndex+1].StepID
+	}
+
+	for _, action := range step.OnSuccess {
+		if action.Reference != "" {
+			resolved, ok := resolveSuccessActionReference(action.Reference, doc)
+			if !ok {
+				continue // a reference that cannot be resolved is never taken
+			}
+			action = resolved
+		}
+		// Only a goto or an end is ever taken.
+		if action.Type != "goto" && action.Type != "end" {
+			continue
+		}
+		if len(action.Criteria) == 0 {
+			return nil // this action always matches, so the run can never fall through
+		}
+		if nextStepID != "" && action.Type == "goto" && action.StepID == nextStepID {
+			return nil // the author already sends the run to the next step
+		}
+		if nextStepID == "" && action.Type == "end" {
+			return nil // the last step, and an action already ends the workflow
+		}
+	}
+
+	message := fmt.Sprintf("Step '%s': every onSuccess action has criteria, so if none of them match, the run continues to the next step, '%s'", step.StepID, nextStepID)
+	if nextStepID == "" {
+		message = fmt.Sprintf("Step '%s': every onSuccess action has criteria, so if none of them match, the workflow ends here", step.StepID)
+	}
+	return []ValidationError{{
+		Line:     step.LineNumber,
+		Column:   0,
+		Message:  message,
+		Severity: "information",
+	}}
+}
+
+// checkUnreachableSteps warns about a step that no run can ever reach. It walks the workflow from its
+// first step along every way the runner can move on, the same way the diagram draws the workflow:
+//   - on success: each onSuccess goto; and the next step in the list, unless an action with no
+//     criteria is always taken first (no onSuccess at all also means the next step)
+//   - on failure: each onFailure goto (with no onFailure the run ends)
+// A step it never meets cannot run, and the diagram does not show it, so the author is told why.
+// Retry stays on the current step (the runner re-runs it), and dependsOn only gates a step, so neither
+// leads anywhere new.
+func (v *Validator) checkUnreachableSteps(workflow *parser.Workflow, doc *parser.ArazzoDocument) []ValidationError {
+	steps := workflow.Steps
+	if len(steps) == 0 {
+		return nil
+	}
+	indexByID := make(map[string]int, len(steps))
+	for i, step := range steps {
+		if _, seen := indexByID[step.StepID]; !seen {
+			indexByID[step.StepID] = i
+		}
+	}
+
+	reached := make([]bool, len(steps))
+	queue := []int{0}
+	reached[0] = true
+	reach := func(i int) {
+		if i >= 0 && i < len(steps) && !reached[i] {
+			reached[i] = true
+			queue = append(queue, i)
+		}
+	}
+	reachStep := func(stepID string) {
+		if i, ok := indexByID[stepID]; ok {
+			reach(i)
+		}
+	}
+
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		step := steps[i]
+
+		alwaysTaken := false
+		for _, action := range step.OnSuccess {
+			if action.Reference != "" {
+				resolved, ok := resolveSuccessActionReference(action.Reference, doc)
+				if !ok {
+					continue // a reference that cannot be resolved is never taken
+				}
+				action = resolved
+			}
+			if action.Type == "goto" && action.StepID != "" {
+				reachStep(action.StepID)
+			}
+			if (action.Type == "goto" || action.Type == "end") && len(action.Criteria) == 0 {
+				alwaysTaken = true
+			}
+		}
+		if !alwaysTaken {
+			reach(i + 1)
+		}
+
+		for _, action := range step.OnFailure {
+			if action.Reference != "" {
+				resolved, ok := resolveFailureActionReference(action.Reference, doc)
+				if !ok {
+					continue
+				}
+				action = resolved
+			}
+			if action.Type == "goto" && action.StepID != "" {
+				reachStep(action.StepID)
+			}
+		}
+	}
+
+	var warnings []ValidationError
+	for i, step := range steps {
+		if !reached[i] {
+			warnings = append(warnings, ValidationError{
+				Line:     step.LineNumber,
+				Column:   0,
+				Message:  fmt.Sprintf("Step '%s' will never run, because no step in workflow '%s' leads to it", step.StepID, workflow.WorkflowID),
+				Severity: "warning",
+			})
+		}
+	}
+	return warnings
+}
+
+// resolveFailureActionReference looks up a '$components.failureActions.<name>' reference.
+func resolveFailureActionReference(reference string, doc *parser.ArazzoDocument) (parser.FailureAction, bool) {
+	const prefix = "$components.failureActions."
+	if doc == nil || doc.Components == nil || !strings.HasPrefix(reference, prefix) {
+		return parser.FailureAction{}, false
+	}
+	action, ok := doc.Components.FailureActions[strings.TrimPrefix(reference, prefix)]
+	return action, ok
+}
+
+// resolveSuccessActionReference looks up a '$components.successActions.<name>' reference.
+func resolveSuccessActionReference(reference string, doc *parser.ArazzoDocument) (parser.SuccessAction, bool) {
+	const prefix = "$components.successActions."
+	if doc == nil || doc.Components == nil || !strings.HasPrefix(reference, prefix) {
+		return parser.SuccessAction{}, false
+	}
+	action, ok := doc.Components.SuccessActions[strings.TrimPrefix(reference, prefix)]
+	return action, ok
+}
+
 func (v *Validator) validateDependsOn(step *parser.Step, workflow *parser.Workflow, doc *parser.ArazzoDocument) []ValidationError {
 	var errors []ValidationError
 	for _, dep := range step.DependsOn {
@@ -1064,6 +1269,8 @@ func (v *Validator) validateDependsOn(step *parser.Step, workflow *parser.Workfl
 					Message:  fmt.Sprintf("Step '%s': dependsOn references unknown step '%s' in workflow '%s'", step.StepID, refStepID, refWfID),
 					Severity: "error",
 				})
+			} else if err := checkCrossWorkflowDependencyRuns(step, workflow, dep, refWfID, refStepID); err != nil {
+				errors = append(errors, *err)
 			}
 		} else if strings.HasPrefix(dep, "$") {
 			// Unrecognized expression form

@@ -1,0 +1,32 @@
+asyncapi: 3.0.0
+info:
+  title: Telemetry
+  version: 1.0.0
+  description: In-memory broker (no servers). Used to show how a message's content type is chosen.
+# Used by any message that does not declare its own content type.
+defaultContentType: text/plain
+channels:
+  # The message declares no contentType, so the document default (text/plain) applies.
+  readings:
+    address: telemetry/readings
+    messages:
+      reading:
+        correlationId:
+          location: $message.header#/correlationId
+        payload:
+          type: string
+  # The message declares its own contentType, which wins over the document default.
+  events:
+    address: telemetry/events
+    messages:
+      event:
+        contentType: application/json
+        correlationId:
+          location: $message.header#/correlationId
+        payload:
+          type: object
+          properties:
+            kind:
+              type: string
+            value:
+              type: number

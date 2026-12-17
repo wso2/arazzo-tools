@@ -87,7 +87,7 @@ func (d *DiagnosticsProvider) ProvideDiagnostics(content string, resolvers StepR
 			severity = protocol.DiagnosticSeverityWarning
 		case "information":
 			// Not a defect: the document is legal and the runtime has a defined behaviour. These
-			// surface a silent assumption (e.g. "this will be serialized as JSON") without marking a
+			// surface a silent assumption (e.g. "this source runs on the in-memory adapter") without marking a
 			// correct document as a problem.
 			severity = protocol.DiagnosticSeverityInformation
 		}

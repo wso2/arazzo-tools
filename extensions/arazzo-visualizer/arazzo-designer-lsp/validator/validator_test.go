@@ -506,7 +506,9 @@ func TestDependsOn(t *testing.T) {
 		{"bare-existing", "first", ""},
 		{"bare-missing", "nope", "unknown step 'nope'"},
 		{"self", "second", "must not reference the step itself"},
-		{"cross-workflow-good", "$workflows.wf.steps.first", ""},
+		// docWith's only workflow is `wf`, so this names the step's OWN workflow. That is a warning,
+		// not an error - checked in TestCrossWorkflowDependsOnNeedsWorkflowDependency.
+		{"cross-workflow-same-workflow", "$workflows.wf.steps.first", ""},
 		{"cross-workflow-bad-wf", "$workflows.ghost.steps.first", "unknown workflow 'ghost'"},
 		{"external-form", "$sourceDescriptions.ext.otherWf.steps.s9", ""},
 		{"bad-expr", "$nonsense.foo", "invalid dependsOn reference"},
@@ -522,6 +524,71 @@ func TestDependsOn(t *testing.T) {
 				t.Errorf("expected %q, got:%s", tc.wantErr, dump(errs))
 			}
 		})
+	}
+}
+
+// A step dependency on another workflow's step is only a gate - it never runs that workflow. The
+// runner records the other workflow's steps only when the enclosing workflow lists it DIRECTLY in its
+// own dependsOn, so without that entry the step fails on every run.
+func TestCrossWorkflowDependsOnNeedsWorkflowDependency(t *testing.T) {
+	doc := func(consumerDeps string) string {
+		return `arazzo: "1.1.0"
+info:
+  title: Test
+  version: "1.0.0"
+sourceDescriptions:
+  - name: api
+    url: ./api.yaml
+    type: openapi
+workflows:
+  - workflowId: provider
+    steps:
+      - stepId: provide
+        operationId: op1
+  - workflowId: middle
+    dependsOn:
+      - provider
+    steps:
+      - stepId: pass
+        operationId: op2
+  - workflowId: consumer
+` + consumerDeps + `    steps:
+      - stepId: consume
+        operationId: op3
+        dependsOn:
+          - "$workflows.provider.steps.provide"
+`
+	}
+	const missing = "is not in workflow 'consumer''s dependsOn"
+
+	// Listed directly -> fine.
+	if errs := diagnose(t, doc("    dependsOn:\n      - provider\n")); has(errs, "warning", missing) {
+		t.Errorf("provider is a workflow dependency, so the step dependency can be met, got:%s", dump(errs))
+	}
+
+	// Not listed at all -> a warning on the step, naming the fix. A warning, not an error: the spec
+	// does not require the listing itself.
+	errs := diagnose(t, doc(""))
+	if !has(errs, "warning", missing) {
+		t.Errorf("expected a warning for the missing workflow dependency, got:%s", dump(errs))
+	}
+	if !has(errs, "warning", "Add 'provider' to the dependsOn of workflow 'consumer'") {
+		t.Errorf("the warning should say how to fix it, got:%s", dump(errs))
+	}
+	if has(errs, "error", missing) {
+		t.Errorf("this must be a warning, not an error, got:%s", dump(errs))
+	}
+
+	// Only reachable through another dependency (consumer -> middle -> provider) -> still a warning:
+	// the runner records only the direct dependency's steps.
+	if errs := diagnose(t, doc("    dependsOn:\n      - middle\n")); !has(errs, "warning", missing) {
+		t.Errorf("a dependency of a dependency is not recorded for this workflow, got:%s", dump(errs))
+	}
+
+	// The `$workflows.` form naming the step's own workflow -> a warning pointing at the bare stepId.
+	same := docWith("", "      - stepId: first\n        operationId: op1\n      - stepId: second\n        operationId: op2\n        dependsOn:\n          - $workflows.wf.steps.first\n")
+	if errs := diagnose(t, same); !has(errs, "warning", "Use the bare stepId 'first'") {
+		t.Errorf("a $workflows reference to the step's own workflow should point at the bare stepId, got:%s", dump(errs))
 	}
 }
 
@@ -781,44 +848,41 @@ func TestUnknownFields(t *testing.T) {
 	}
 }
 
-// ---- Example fixtures ----
+// ---- Document fixtures ----
 
-func TestExampleFixtures(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "..", "examples", "async_test")
+// readFixture reads a document from this package's testdata folder. A missing file fails the test
+// rather than skipping it, so a moved or renamed fixture can never turn a check off unnoticed.
+func readFixture(t *testing.T, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatalf("fixture not found: %v", err)
+	}
+	return string(content)
+}
+
+func TestDocumentFixtures(t *testing.T) {
 	clean := []string{"v101-backward-compat.arazzo.yaml", "v110-openapi-new-fields.arazzo.yaml", "v110-asyncapi-channel.arazzo.yaml"}
 	for _, name := range clean {
 		t.Run(name, func(t *testing.T) {
-			content, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil {
-				t.Skipf("fixture not found: %v", err)
-			}
-			errs := diagnose(t, string(content))
+			errs := diagnose(t, readFixture(t, name))
 			if len(errs) != 0 {
 				t.Errorf("expected zero diagnostics for %s, got:%s", name, dump(errs))
 			}
 		})
 	}
 
-	// The Phase 8 targeting examples double as fixtures: 04 must validate cleanly (every legal
-	// targeting form, in both source-reference spellings), 05 must produce exactly the diagnostics
-	// its header documents.
-	t.Run("phase8/04-step-targeting-forms.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "phase8", "04-step-targeting-forms.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+	// The targeting fixtures: the first must validate cleanly (every legal targeting form, in both
+	// source-reference spellings), the second must produce exactly the diagnostics its header documents.
+	t.Run("step-targeting-forms.arazzo.yaml", func(t *testing.T) {
+		errs := diagnose(t, readFixture(t, "step-targeting-forms.arazzo.yaml"))
 		if len(errs) != 0 {
 			t.Errorf("every targeting form should validate cleanly, got:%s", dump(errs))
 		}
 	})
 
-	t.Run("phase8/05-targeting-validation.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "phase8", "05-targeting-validation.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+	t.Run("targeting-validation.arazzo.yaml", func(t *testing.T) {
+		errs := diagnose(t, readFixture(t, "targeting-validation.arazzo.yaml"))
 
 		expected := []struct{ severity, substr string }{
 			{"warning", "'channelPath' references unknown source description 'ghostBus'"},
@@ -851,11 +915,7 @@ func TestExampleFixtures(t *testing.T) {
 	})
 
 	t.Run("invalid-v110.arazzo.yaml", func(t *testing.T) {
-		content, err := os.ReadFile(filepath.Join(dir, "invalid-v110.arazzo.yaml"))
-		if err != nil {
-			t.Skipf("fixture not found: %v", err)
-		}
-		errs := diagnose(t, string(content))
+		errs := diagnose(t, readFixture(t, "invalid-v110.arazzo.yaml"))
 		if !has(errs, "error", "info.title") {
 			t.Errorf("expected missing info.title error, got:%s", dump(errs))
 		}
@@ -898,28 +958,31 @@ func diagnoseWithDeclaredContentTypes(t *testing.T, content string, declared []s
 const contentTypeBus = "  - name: bus\n    url: ./bus.yaml\n    type: asyncapi\n"
 
 // Neither the step nor the AsyncAPI document says anything: legal, but the JSON fallback is an
-// assumption no document states, so it is surfaced as information rather than a warning.
-func TestMissingContentTypeIsInformational(t *testing.T) {
+// assumption no document states, so it is surfaced as a warning for the author to settle.
+func TestMissingContentTypeWarns(t *testing.T) {
 	step := "      - stepId: emit\n        channelPath: bus#/channels/orders\n        action: send\n        requestBody:\n          payload:\n            id: \"1\"\n"
 
 	errs := diagnoseWithContentType(t, docWith(contentTypeBus, step), "", true)
-	if !has(errs, "information", "serialized as 'application/json'") {
-		t.Errorf("a send with no contentType anywhere should be reported as information, got:%s", dump(errs))
+	if !has(errs, "warning", "not declared in the step or the AsyncAPI document") {
+		t.Errorf("a send with no contentType anywhere should be reported as a warning, got:%s", dump(errs))
 	}
-	if has(errs, "warning", "contentType") {
-		t.Errorf("a legal default must not be reported as a warning, got:%s", dump(errs))
+	if !has(errs, "warning", "serialized as 'application/json'") {
+		t.Errorf("the warning should say which format will be used, got:%s", dump(errs))
+	}
+	if has(errs, "information", "contentType") {
+		t.Errorf("the JSON fallback must not also be reported as information, got:%s", dump(errs))
 	}
 
 	// The AsyncAPI document supplies one -> nothing to say.
 	errs = diagnoseWithContentType(t, docWith(contentTypeBus, step), "text/plain", true)
-	if has(errs, "information", "serialized as 'application/json'") {
-		t.Errorf("a declared content type must silence the fallback notice, got:%s", dump(errs))
+	if has(errs, "warning", "not declared in the step or the AsyncAPI document") {
+		t.Errorf("a declared content type must silence the fallback warning, got:%s", dump(errs))
 	}
 
 	// Channel unreachable -> the check cannot know anything and must stay quiet.
 	errs = diagnoseWithContentType(t, docWith(contentTypeBus, step), "", false)
-	if has(errs, "information", "serialized as 'application/json'") {
-		t.Errorf("an unresolvable channel must not produce a content-type notice, got:%s", dump(errs))
+	if has(errs, "warning", "not declared in the step or the AsyncAPI document") {
+		t.Errorf("an unresolvable channel must not produce a content-type warning, got:%s", dump(errs))
 	}
 }
 
@@ -961,13 +1024,13 @@ func TestContentTypeMismatchWarns(t *testing.T) {
 func TestContentTypeChecksOnReceiveSteps(t *testing.T) {
 	step := "      - stepId: await\n        channelPath: bus#/channels/orders\n        action: receive\n        correlationId: $inputs.id\n"
 
-	// Nothing declared -> information, phrased for the decode side.
+	// Nothing declared -> warning, phrased for the decode side.
 	errs := diagnoseWithDeclaredContentTypes(t, docWith(contentTypeBus, step), nil, true, "")
-	if !has(errs, "information", "decoded as 'application/json'") {
-		t.Errorf("a receive on a channel declaring nothing should report the JSON fallback, got:%s", dump(errs))
+	if !has(errs, "warning", "decoded as 'application/json'") {
+		t.Errorf("a receive on a channel declaring nothing should warn about the JSON fallback, got:%s", dump(errs))
 	}
-	if has(errs, "information", "serialized as") {
-		t.Errorf("a receive must not be described as serializing, got:%s", dump(errs))
+	if has(errs, "warning", "serialized as") || has(errs, "warning", "requestBody") {
+		t.Errorf("a receive must not be described as serializing or pointed at a requestBody, got:%s", dump(errs))
 	}
 
 	// Several declared -> warning naming which decoder will be used.
@@ -984,7 +1047,7 @@ func TestContentTypeChecksOnReceiveSteps(t *testing.T) {
 
 	// Exactly one declared -> the document answers it; nothing to say.
 	errs = diagnoseWithDeclaredContentTypes(t, docWith(contentTypeBus, step), []string{"text/plain"}, true, "")
-	if has(errs, "warning", "contentType") || has(errs, "information", "decoded as") {
+	if has(errs, "warning", "contentType") || has(errs, "warning", "decoded as") {
 		t.Errorf("one declared format is unambiguous, got:%s", dump(errs))
 	}
 }
@@ -1023,8 +1086,8 @@ func TestAmbiguousChannelContentTypeWarns(t *testing.T) {
 	if !has(errs, "warning", "declares more than one contentType") {
 		t.Errorf("an ambiguous channel should warn when the step declares nothing, got:%s", dump(errs))
 	}
-	if has(errs, "information", "serialized as 'application/json'") {
-		t.Errorf("the document DOES declare formats, so the JSON-fallback notice must not fire, got:%s", dump(errs))
+	if has(errs, "warning", "not declared in the step or the AsyncAPI document") {
+		t.Errorf("the document DOES declare formats, so the JSON-fallback warning must not fire, got:%s", dump(errs))
 	}
 
 	// The step settles it -> silent, whichever of the declared formats it names.
@@ -1045,5 +1108,111 @@ func TestAmbiguousChannelContentTypeWarns(t *testing.T) {
 	errs = diagnoseWithDeclaredContentTypes(t, docWith(contentTypeBus, step), declared, true, "send")
 	if !has(errs, "warning", "overrides the AsyncAPI declaration") {
 		t.Errorf("a format the channel does not declare should warn, got:%s", dump(errs))
+	}
+}
+
+// ---- Success actions that may all miss ----
+
+// When every onSuccess action has criteria, none of them may match, and the run then carries on to the
+// next step. The editor notes where that is - and stays quiet whenever the run cannot fall through or
+// the author already sends it there.
+func TestSuccessFallthroughNote(t *testing.T) {
+	const note = "every onSuccess action has criteria"
+	step := func(id, onSuccess string) string {
+		s := "      - stepId: " + id + "\n        operationId: op\n"
+		if onSuccess != "" {
+			s += "        onSuccess:\n" + onSuccess
+		}
+		return s
+	}
+	const gotoCIfEmpty = "          - name: empty\n            type: goto\n            stepId: c\n            criteria:\n              - condition: $statusCode == 204\n"
+	const endAlways = "          - name: done\n            type: end\n"
+	const gotoBIfOK = "          - name: ok\n            type: goto\n            stepId: b\n            criteria:\n              - condition: $statusCode == 200\n"
+	const endIfOK = "          - name: stop\n            type: end\n            criteria:\n              - condition: $statusCode == 200\n"
+
+	cases := []struct {
+		name, steps, components, want string // want "" means no note
+	}{
+		{"all actions have criteria", step("a", gotoCIfEmpty) + step("b", "") + step("c", ""), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the run continues to the next step, 'b'"},
+		{"an action without criteria always matches", step("a", gotoCIfEmpty+endAlways) + step("b", "") + step("c", ""), "", ""},
+		{"an action already goes to the next step", step("a", gotoCIfEmpty+gotoBIfOK) + step("b", "") + step("c", ""), "", ""},
+		{"no onSuccess at all", step("a", "") + step("b", ""), "", ""},
+		{"the last step, with an action that ends the workflow", step("a", "") + step("b", endIfOK), "", ""},
+		{"the last step, with only a goto", step("c", "") + step("b", "") + step("a", "          - name: back\n            type: goto\n            stepId: c\n            criteria:\n              - condition: $statusCode == 204\n"), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the workflow ends here"},
+		{"a reference to an action without criteria always matches", step("a", gotoCIfEmpty+"          - reference: $components.successActions.finish\n") + step("b", "") + step("c", ""),
+			"components:\n  successActions:\n    finish:\n      name: finish\n      type: end\n", ""},
+		{"a reference that cannot be resolved is never taken", step("a", gotoCIfEmpty+"          - reference: $components.successActions.missing\n") + step("b", "") + step("c", ""), "",
+			"Step 'a': every onSuccess action has criteria, so if none of them match, the run continues to the next step, 'b'"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := diagnose(t, docWith("", c.steps)+c.components)
+			var notes []ValidationError
+			for _, e := range errs {
+				if strings.Contains(e.Message, note) {
+					notes = append(notes, e)
+				}
+			}
+			if c.want == "" {
+				if len(notes) != 0 {
+					t.Errorf("expected no note, got:%s", dump(notes))
+				}
+				return
+			}
+			if len(notes) != 1 || notes[0].Message != c.want || notes[0].Severity != "information" {
+				t.Errorf("expected one information note %q, got:%s", c.want, dump(notes))
+			}
+		})
+	}
+}
+
+// ---- Steps that can never run ----
+
+// A step that no path through the workflow reaches never runs (and the diagram leaves it out), so the
+// editor warns on it. Every way the runner can move on keeps a step reachable.
+func TestUnreachableStepWarning(t *testing.T) {
+	const marker = "will never run"
+	step := func(id, extra string) string {
+		return "      - stepId: " + id + "\n        operationId: op\n" + extra
+	}
+	onSuccess := func(actions string) string { return "        onSuccess:\n" + actions }
+	onFailure := func(actions string) string { return "        onFailure:\n" + actions }
+	gotoC := "          - name: toC\n            type: goto\n            stepId: c\n"
+	gotoCIfOK := gotoC + "            criteria:\n              - condition: $statusCode == 200\n"
+	endAlways := "          - name: done\n            type: end\n"
+
+	cases := []struct {
+		name, steps, components string
+		want                    []string // steps expected to be warned about
+	}{
+		{"plain flow", step("a", "") + step("b", "") + step("c", ""), "", nil},
+		{"an unconditional goto skips a step", step("a", onSuccess(gotoC)) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a goto with criteria can still fall through", step("a", onSuccess(gotoCIfOK)) + step("b", "") + step("c", ""), "", nil},
+		{"an end action stops everything after it", step("a", onSuccess(endAlways)) + step("b", "") + step("c", ""), "", []string{"b", "c"}},
+		{"a failure goto reaches a step", step("a", onSuccess(endAlways)+onFailure("          - name: recover\n            type: goto\n            stepId: c\n")) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a later step jumping back keeps it reachable", step("a", onSuccess(gotoC)) + step("b", "") + step("c", onSuccess("          - name: back\n            type: goto\n            stepId: b\n            criteria:\n              - condition: $statusCode == 202\n")), "", nil},
+		{"a retry naming a step does not lead there", step("a", onSuccess(gotoC)+onFailure("          - name: again\n            type: retry\n            stepId: b\n")) + step("b", "") + step("c", ""), "", []string{"b"}},
+		{"a referenced unconditional goto skips a step", step("a", onSuccess("          - reference: $components.successActions.skip\n")) + step("b", "") + step("c", ""),
+			"components:\n  successActions:\n    skip:\n      name: skip\n      type: goto\n      stepId: c\n", []string{"b"}},
+		{"a single step", step("a", ""), "", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := diagnose(t, docWith("", c.steps)+c.components)
+			var got []string
+			for _, e := range errs {
+				if strings.Contains(e.Message, marker) {
+					if e.Severity != "warning" {
+						t.Errorf("expected a warning, got %s: %s", e.Severity, e.Message)
+					}
+					got = append(got, strings.SplitN(strings.TrimPrefix(e.Message, "Step '"), "'", 2)[0])
+				}
+			}
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Errorf("warned about %v, want %v:%s", got, c.want, dump(errs))
+			}
+		})
 	}
 }

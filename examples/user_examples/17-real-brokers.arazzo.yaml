@@ -1,0 +1,75 @@
+# The same send-and-receive as example 13, over real network brokers: MQTT (public HiveMQ broker) and a
+# WebSocket echo server. The AsyncAPI documents' servers choose the broker. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Real brokers
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: sensors
+    url: ./specs/sensors.asyncapi.yaml
+    type: asyncapi
+  - name: echo
+    url: ./specs/echo.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: mqttRoundTrip
+    summary: Publish a reading to an MQTT topic and receive it back.
+    inputs:
+      type: object
+      properties:
+        token:
+          type: string
+          default: user-example-42
+    steps:
+      - stepId: publishReading
+        channelPath: sensors#/channels/readings
+        action: send
+        requestBody:
+          payload:
+            token: $inputs.token
+            celsius: 21.5
+
+      - stepId: receiveReading
+        channelPath: sensors#/channels/readings
+        action: receive
+        correlationId: $inputs.token
+        timeout: 10000
+        successCriteria:
+          - condition: $message.payload.token == $inputs.token
+        outputs:
+          celsius: $message.payload.celsius
+    outputs:
+      celsius: $steps.receiveReading.outputs.celsius
+
+  - workflowId: websocketEcho
+    summary: Send a message over a WebSocket and receive the echo.
+    inputs:
+      type: object
+      properties:
+        token:
+          type: string
+          default: user-example-42
+    steps:
+      - stepId: sendText
+        channelPath: echo#/channels/mirror
+        action: send
+        requestBody:
+          payload:
+            token: $inputs.token
+            text: hello over websocket
+
+      - stepId: receiveEcho
+        channelPath: echo#/channels/mirror
+        action: receive
+        correlationId: $inputs.token
+        timeout: 10000
+        successCriteria:
+          - condition: $message.payload.token == $inputs.token
+        outputs:
+          text: $message.payload.text
+    outputs:
+      echoed: $steps.receiveEcho.outputs.text

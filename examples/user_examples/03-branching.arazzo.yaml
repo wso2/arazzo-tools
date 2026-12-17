@@ -1,0 +1,79 @@
+# Branching with onSuccess actions: each action can have criteria, and the first one that matches runs.
+# A search with results opens the product, one without jumps to the catalogue. A product in stock ends
+# the run, otherwise the catalogue is shown. Try searchTerm "zzz" to take the other path. Needs internet.
+
+arazzo: 1.1.0
+
+info:
+  title: Branching
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./specs/toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: searchAndBranch
+    summary: Search for a product and choose the next step from what comes back.
+    inputs:
+      type: object
+      properties:
+        searchTerm:
+          type: string
+          default: pliers
+    steps:
+      - stepId: search
+        operationId: searchProduct
+        parameters:
+          - name: q
+            in: query
+            value: $inputs.searchTerm
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          matches: $response.body#/total
+          productId: $response.body#/data/0/id
+        onSuccess:
+          - name: nothingFound
+            type: goto
+            stepId: showCatalogue
+            criteria:
+              - condition: $response.body#/total == 0
+          - name: found
+            type: goto
+            stepId: openProduct
+            criteria:
+              - condition: $response.body#/total > 0
+
+      - stepId: openProduct
+        operationId: getProduct
+        parameters:
+          - name: productId
+            in: path
+            value: $steps.search.outputs.productId
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          name: $response.body#/name
+          inStock: $response.body#/in_stock
+        onSuccess:
+          - name: inStock
+            type: end
+            criteria:
+              - condition: $response.body#/in_stock == true
+          - name: outOfStock
+            type: goto
+            stepId: showCatalogue
+
+      - stepId: showCatalogue
+        operationId: getProducts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          suggestion: $response.body#/data/0/name
+    outputs:
+      matches: $steps.search.outputs.matches
+      product: $steps.openProduct.outputs.name
+      inStock: $steps.openProduct.outputs.inStock
+      suggestion: $steps.showCatalogue.outputs.suggestion

@@ -1,0 +1,39 @@
+asyncapi: 3.0.0
+info:
+  title: Shop Events
+  version: 1.0.0
+  description: >
+    No servers are declared, so the runner uses its built-in in-memory broker.
+    Nothing to install and no internet needed.
+channels:
+  orders:
+    address: shop/orders
+    messages:
+      order:
+        contentType: application/json
+        # Where a receiving step finds the correlation id of each message.
+        correlationId:
+          location: $message.header#/correlationId
+        payload:
+          type: object
+          properties:
+            orderId:
+              type: string
+            productId:
+              type: string
+            product:
+              type: string
+            quantity:
+              type: integer
+  # Declares no content type at all. Only used by 18-editor-checks.
+  drafts:
+    address: shop/drafts
+operations:
+  placeOrder:
+    action: send
+    channel:
+      $ref: '#/channels/orders'
+  receiveOrder:
+    action: receive
+    channel:
+      $ref: '#/channels/orders'

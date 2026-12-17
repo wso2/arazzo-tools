@@ -1,0 +1,50 @@
+# An AsyncAPI workflow: publish an order message, then receive it. The send targets the channel directly
+# (channelPath + action); the receive uses an operationId, which says whether to send or receive.
+# Runs on the built-in in-memory broker, so no setup or internet is needed.
+
+arazzo: 1.1.0
+
+info:
+  title: Async send and receive
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: shopEvents
+    url: ./specs/shop-events.asyncapi.yaml
+    type: asyncapi
+
+workflows:
+  - workflowId: orderRoundTrip
+    summary: Publish an order, then receive it and check its contents.
+    inputs:
+      type: object
+      properties:
+        orderId:
+          type: string
+          default: ORD-100
+    steps:
+      - stepId: publishOrder
+        channelPath: shopEvents#/channels/orders
+        action: send
+        parameters:
+          - name: correlationId
+            in: header
+            value: $inputs.orderId
+        requestBody:
+          payload:
+            orderId: $inputs.orderId
+            product: Claw Hammer
+            quantity: 2
+
+      - stepId: receiveOrder
+        operationId: receiveOrder
+        correlationId: $inputs.orderId
+        timeout: 2000
+        successCriteria:
+          - condition: $message.payload.quantity == 2
+        outputs:
+          product: $message.payload.product
+          quantity: $message.payload.quantity
+    outputs:
+      product: $steps.receiveOrder.outputs.product
+      quantity: $steps.receiveOrder.outputs.quantity

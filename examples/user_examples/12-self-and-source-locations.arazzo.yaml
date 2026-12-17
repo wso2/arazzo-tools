@@ -1,0 +1,28 @@
+# $self gives this document a location of its own. Here it places the document in ./specs, so the
+# relative source url below is found at ./specs/toolshop.openapi.yaml. Needs internet.
+
+arazzo: 1.1.0
+$self: specs/12-self-and-source-locations.arazzo.yaml
+
+info:
+  title: $self and source locations
+  version: 1.0.0
+
+sourceDescriptions:
+  - name: toolshop
+    url: ./toolshop.openapi.yaml
+    type: openapi
+
+workflows:
+  - workflowId: whereAmI
+    summary: Load the source through $self, call it, and report the document's own location.
+    steps:
+      - stepId: listBrands
+        operationId: getBrands
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs:
+          firstBrand: $response.body#/0/name
+    outputs:
+      documentLocation: $self
+      firstBrand: $steps.listBrands.outputs.firstBrand
