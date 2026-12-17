@@ -131,7 +131,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	);
 
 	// Refresh CodeLenses whenever the arazzo server starts or stops.
-	// Also reset the dirty flag so the lens reverts from "Rerun" to "Run".
+	// Also clear the file-changed mark: the restarted server has loaded the current file.
 	onMCPServerStateChange(() => {
 		runCodeLensProvider.setFileDirty(false);
 		runCodeLensProvider.refresh();
@@ -147,18 +147,29 @@ export async function activate(context: vscode.ExtensionContext) {
 		vscode.commands.executeCommand('setContext', 'arazzoServerRunning', running);
 	});
 
-	// When the active file is saved and the arazzo server is serving it, switch
-	// the CodeLens from "Try" to "Retry" to signal the server needs restarting.
+	// When the file the arazzo server is serving changes, mark it, so the Try commands (from
+	// the CodeLens and from the visualizer) ask to restart the server before running. The
+	// server loaded the file when it started, so until it restarts it still runs the old version.
+	const markServedFileChanged = (changedPath: string) => {
+		const activeFile = getMCPActiveFilePath();
+		if (activeFile && isSamePath(changedPath, activeFile)) {
+			runCodeLensProvider.setFileDirty(true);
+			runCodeLensProvider.refresh();
+			// Notify webview that the file is now dirty
+			RPCLayer.sendMCPStateChange({ isMCPRunning: true, isFileDirty: true });
+		}
+	};
 	context.subscriptions.push(
-		vscode.workspace.onDidSaveTextDocument(document => {
-			const activeFile = getMCPActiveFilePath();
-			if (activeFile && document.uri.fsPath === activeFile) {
-				runCodeLensProvider.setFileDirty(true);
-				runCodeLensProvider.refresh();
-				// Notify webview that the file is now dirty
-				RPCLayer.sendMCPStateChange({ isMCPRunning: true, isFileDirty: true });
-			}
-		})
+		vscode.workspace.onDidSaveTextDocument(document => markServedFileChanged(document.uri.fsPath))
+	);
+	// A file written straight to disk (by another tool, e.g. an AI agent) sends no save
+	// event, so watch the files as well. Some tools replace a file rather than rewrite it,
+	// so a create counts too. A VS Code save triggers both, which only sets the mark twice.
+	const servedFileWatcher = vscode.workspace.createFileSystemWatcher('**/*.{yaml,yml,json}', false, false, true);
+	context.subscriptions.push(
+		servedFileWatcher,
+		servedFileWatcher.onDidChange(uri => markServedFileChanged(uri.fsPath)),
+		servedFileWatcher.onDidCreate(uri => markServedFileChanged(uri.fsPath))
 	);
 
 	// Initialize Arazzo Language Server for procode features
@@ -223,6 +234,15 @@ export async function activate(context: vscode.ExtensionContext) {
 			}
 		})
 	);
+}
+
+// Whether two file paths name the same file. The served file's path is recorded as it was
+// given, which may differ from VS Code's own spelling of it in drive-letter case, so compare
+// ignoring case on Windows.
+function isSamePath(a: string, b: string): boolean {
+	return process.platform === 'win32'
+		? path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase()
+		: path.normalize(a) === path.normalize(b);
 }
 
 function getLanguageServerBinaryName(): string {
