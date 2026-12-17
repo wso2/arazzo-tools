@@ -2092,16 +2092,84 @@ ship in the VSIX.
 - **The extension README** (the Marketplace page) kept its structure and voice. It gained "Who Is It For",
   an "Event-Driven Workflows" section, "Try the Examples", the 0.4.0 features in the existing sections,
   and 1.1.0 spec links.
-  - It names **three GIFs** still to be recorded into `arazzo-designer-extension/assets/`:
-    `v4_copilot_demo.gif`, `v4_run_demo.gif` and `v4_tls_demo.gif`. More than three was judged clutter.
+  - It shows **three GIFs**, recorded and added on 2026-12-17 (`a4ed6de`): `v4_copilot_demo.gif`
+    (4.5 MB), `v4_run_demo.gif` (3.7 MB) and `v4_tls_demo.gif` (3.6 MB). More than three was judged
+    clutter.
   - Marketplace images must be HTTPS and cannot be SVG. Like the existing GIFs, these load from
     `raw.githubusercontent.com/wso2/arazzo-tools/main/...`, so they appear only once merged upstream.
   - The README says plainly that Kafka and brokers needing a username and password are not supported yet.
 - **Suggested, not done:**
-  - exclude the demo GIFs from the VSIX, about 29.6 MB that no install needs (the README loads them from
-    GitHub; only `loader.gif` is used at run time);
+  - exclude the demo GIFs from the VSIX, about 42 MB with the three new ones, that no install needs (the
+    README loads them from GitHub; only `loader.gif` is used at run time);
   - give the Marketplace a proper description, categories and keywords (currently `Other` and none);
   - turn the root `README.md` into a landing page, since `development_setup.md` now holds the setup guide.
+
+### 7. Later changes (2026-12-16 – 2026-12-17)
+
+**The visualizer redraws when the file changes on disk** (`fdd8b3f`). It used to redraw only on VS Code's
+save event, which fires only for saves made **inside** VS Code. A file written straight to disk, which is
+how an AI agent such as Claude edits files, fired nothing, so the diagram kept showing the old version.
+- [webview.ts](arazzo-designer-extension/src/visualizer/webview.ts) adds a file watcher on
+  `**/*.{yaml,yml,json}` next to the save listener. When the file the visualizer shows changes or is
+  re-created, it calls the same `refreshDiagram()`. Some tools replace a file rather than rewrite it, so
+  a create counts too.
+- **Same-file test:** file paths are compared, ignoring case on Windows, because the stored document URI
+  can be spelled differently from the watcher's (drive-letter case, an encoded `:`).
+- **No double redraw:** a VS Code save fires both the save event and the watcher, but `refreshDiagram`
+  is debounced (500 ms), so it redraws once.
+- **Lifetime:** the watcher is disposed with its panel.
+- **Limit:** a workspace glob, so a file opened from outside the workspace still redraws only on save.
+
+**After an outside edit, Try asks to restart the server** (`c4934c1`). The Arazzo server loads the file
+once, when it starts ([server.go](../../arazzo-designer-cli/internal/mcpserver/server.go), `NewMCPServer`),
+so until it restarts it runs the old version. The extension already tracked "changed since the server
+started", but only through the save event, so after an outside edit Try silently ran the old file.
+- [extension.ts](arazzo-designer-extension/src/extension.ts): one function, `markServedFileChanged`, is now
+  called by **both** the save listener and a file watcher. The two kinds of save cannot drift apart.
+- It sets the mark that `arazzo.tryWorkflow` / `arazzo.tryAIWorkflow` read. The visualizer's Try buttons
+  run those same commands, so the CodeLens and the visualizer both show the restart prompt. Starting or
+  stopping the server clears the mark.
+- **Corrected along the way:** the old comments said the CodeLens label switches from "Try" to
+  "Retry"/"Rerun". It never did, because the label code does not read the mark. The comments now describe
+  what happens. Showing the state on the label was discussed and left out: the prompt is what matters.
+- The webview is also notified (`isFileDirty`), but nothing in the visualizer listens for it yet.
+
+**One command opens the Overview** (`089e570`, `e17f77d`). Two palette entries were both titled "Open
+Arazzo Visualizer" and opened **different** pages, and a third duplicated one of them:
+
+| Command | Before | After |
+|---|---|---|
+| `arazzo.visualize` | "Arazzo: Visualize Arazzo Workflow", Overview, palette only | **"Arazzo: Open Arazzo Overview"**, used by the palette, the editor toolbar icon and the workflow view's Home button |
+| `ArazzoDesigner.openAPIDesigner` | "ArazzoDesigner: Open Arazzo Visualizer", Overview, toolbar and Home button | hidden from the palette (`menus.commandPalette`, `when: false`); still registered as the code that opens the Overview |
+| `arazzo.openDesigner` | "Arazzo: Open Arazzo Visualizer", the workflow graph | unchanged; the **Visualize** CodeLens uses it |
+
+- **Why the old command was hidden, not deleted:** it holds the open logic that has always worked, and it
+  handles every way a file is passed in. `arazzo.visualize` now hands over to it instead of keeping its own
+  copy, which did not handle them all. The toolbar passes a `Uri`, the Home button a URI string, and the
+  palette nothing (the open editor's file is used).
+- **Verified:** nothing else in the repository refers to the old names. The extension's UI test config
+  points at a folder that does not exist, so no tests depended on them.
+- **Still odd, not changed:** two category names ("Arazzo" and "ArazzoDesigner"); *Create OpenAPI/Arazzo
+  File* creates only an OpenAPI file; *Create Arazzo Workflow File* starts new files at `arazzo: 1.0.1`.
+
+**README follow-ups:**
+- The Copilot section is now **AI Support**: creating and editing workflows works with any assistant that
+  writes the file (named: GitHub Copilot and Claude). The Copilot-only parts still name Copilot:
+  - **Try with AI**, which opens Copilot Chat;
+  - starting the server and switching TLS checking from chat, which use language-model tools only Copilot
+    calls;
+  - the "Use Copilot as the entry point" line.
+- **TLS stays a one-line bullet.** A longer step-by-step paragraph was written and reverted as too long;
+  the GIF shows the steps.
+- **Quick Start** names the toolbar icon and the command as *Open Arazzo Overview*.
+- **Try the Examples** says to start the Arazzo server first, because the Try with curl CodeLens appears
+  only while the server runs for that file.
+
+**The TLS example has inputs.** `development_testing/TLS_test/tls-smoke.arazzo.yaml` gained `userId` and
+`userName`. They are required with no default, so Try with curl opens the inputs panel for a demo. They
+are echoed in the workflow's outputs, and no step uses them. Verified against the self-signed server:
+- TLS checking on: the run fails with `x509: certificate signed by unknown authority`;
+- TLS checking off: it succeeds and returns both inputs.
 
 ## Known Issues / Bugs (separate from the v1.1.0 phases — fix independently)
 
