@@ -105,10 +105,11 @@ For a direct, terminal-based run (without Copilot), use the **▶ Try with curl*
 When you click it, the extension builds the curl request for you, displays the response in a terminal, and animates the execution path live in the diagram. If the workflow has input fields, the input configuration panel provides a way to review and fill them in before the run starts.
 
 - **Configure inputs:** Required fields are clearly marked. The panel prevents you from running with missing values and provides visual feedback to show exactly which fields still need attention.
-- **TLS validation:** If a run fails because of a certificate error, the extension detects it and offers a one-click shortcut to disable TLS validation in your workspace settings (or you can toggle it manually in **Settings -> Extensions -> Arazzo Visualizer**).
 - **Server control:** A stop button is available in the editor toolbar while the server is running, so you can shut it down at any time without leaving the editor.
 
-![Fix a TLS error in one click](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_tls_demo.gif)
+**Self-signed certificates:** Testing against a local or staging server with a self-signed certificate? The first run fails with a certificate error, and the extension tells you why. Click **Go to Settings**, turn on **Disable TLS Certification Validation**, and click **Restart Server** when asked. Run the workflow again and it goes through. You can also ask Copilot: *"Disable TLS validation and try again."* Only do this for servers you trust, and turn the setting back off when you're done.
+
+![Fix a TLS certificate error](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_tls_demo.gif)
 
 ### Execution Logs
 
