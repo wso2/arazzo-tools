@@ -12,6 +12,19 @@ workflows:
   - workflowId: tls_smoke_flow
     summary: Two-step workflow against a self-signed HTTPS API
 
+    inputs:
+      type: object
+      properties:
+        userId:
+          type: string
+          description: The id of the user running the test
+        userName:
+          type: string
+          description: The name of the user running the test
+      required:
+        - userId
+        - userName
+
     steps:
       - stepId: createSession
         operationId: createSession
@@ -33,6 +46,8 @@ workflows:
           message: "$response.body#/message"
 
     outputs:
+      userId: "$inputs.userId"
+      userName: "$inputs.userName"
       sessionId: "$steps.createSession.outputs.sessionId"
       confirmed: "$steps.confirmSession.outputs.confirmed"
       message: "$steps.confirmSession.outputs.message"
