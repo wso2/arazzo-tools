@@ -33,6 +33,7 @@ import { EVENT_TYPE, MACHINE_VIEW, openInputConfigPanel } from '@wso2/arazzo-des
 import { startMCPServer, stopMCPServer, disposeMCPServer, isMCPServerRunning, onMCPServerStateChange, getMCPActiveFilePath, initializeMCPServerRunner, getMCPServerPort } from './mcp/mcpServerRunner';
 import { detectSpecType } from './util/specDetection';
 import { RunWorkflowCodeLensProvider } from './mcp/runWorkflowCodeLens';
+import { COMMANDS } from './constants';
 import { registerArazzoCopilotTools } from './copilotTools';
 
 let languageClient: LanguageClient | undefined;
@@ -344,31 +345,15 @@ function initializeLanguageServer(context: vscode.ExtensionContext, runCodeLensP
 
 	// Register Code Lens command handlers
 	// These are triggered when user clicks Code Lens actions in the editor
+	// "Arazzo: Open Arazzo Overview" is the one public way to open a file's Overview page: the
+	// Command Palette, the editor toolbar icon and the workflow view's Home button all run it. It
+	// hands over to the visualizer's own open command (COMMANDS.OPEN_WELCOME, now hidden from the
+	// palette), so every entry point opens the Overview exactly the same way.
 	const visualizeCommand = vscode.commands.registerCommand('arazzo.visualize', async (args?: any) => {
-		StateMachine.reset();
-		let uri: vscode.Uri;
-		let workflowId: string | undefined;
-
-		if (args && args.uri) {
-			// Called from Code Lens - args contain uri and possibly workflowId
-			uri = vscode.Uri.parse(args.uri);
-			workflowId = args.workflowId;
-		} else {
-			// Called from command palette or toolbar
-			const editor = vscode.window.activeTextEditor;
-			if (!editor) {
-				vscode.window.showWarningMessage('No active editor');
-				return;
-			}
-			uri = editor.document.uri;
-		}
-
-		// Use the existing visualizer system
-		// Trigger the state machine to open the visualizer
-		openView(EVENT_TYPE.OPEN_VIEW, {
-			view: MACHINE_VIEW.Overview,
-			documentUri: uri.toString(),
-		});
+		// The toolbar passes the file's Uri, a webview passes a URI string, a CodeLens passes { uri }.
+		// With nothing, the open command uses the active editor's file.
+		const file = args instanceof vscode.Uri || typeof args === 'string' ? args : args?.uri;
+		await vscode.commands.executeCommand(COMMANDS.OPEN_WELCOME, file);
 	});
 
 	context.subscriptions.push(visualizeCommand);

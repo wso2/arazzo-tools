@@ -94,8 +94,9 @@
       },
       {
         "command": "arazzo.visualize",
-        "title": "Visualize Arazzo Workflow",
-        "category": "Arazzo"
+        "title": "Open Arazzo Overview",
+        "category": "Arazzo",
+        "icon": "$(open-preview)"
       },
       {
         "command": "arazzo.openDesigner",
@@ -121,11 +122,17 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "ArazzoDesigner.openAPIDesigner",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "when": "isFileOpenAPI || isFileArazzo",
-          "command": "ArazzoDesigner.openAPIDesigner",
-          "alt": "ArazzoDesigner.openAPIDesigner",
+          "command": "arazzo.visualize",
+          "alt": "arazzo.visualize",
           "group": "navigation"
         },
         {

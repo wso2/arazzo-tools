@@ -81,7 +81,7 @@ export class RPCLayer {
 
         // Handle focus-overview-panel request from the workflow panel webview
         RPCLayer._messenger.onNotification(focusOverviewPanel, (fileUri: string) => {
-            commands.executeCommand(COMMANDS.OPEN_WELCOME, fileUri);
+            commands.executeCommand(COMMANDS.ARAZZO_VISUALIZE, fileUri);
         });
 
         // "View traces" in the workflow panel: reveal the trace server's output channel
