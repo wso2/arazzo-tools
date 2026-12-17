@@ -78,7 +78,7 @@ Use it to execute an Arazzo workflow from VS Code and see how each API call beha
 - **Run real API sequences:** Execute workflow steps in the order defined by your Arazzo file.
 - **Validate each step:** Check responses, status codes, success criteria, and output values as the workflow runs.
 - **Pass data between steps:** Use values returned by one API call in later steps, just like the workflow describes.
-- **Wait for what matters:** Use `dependsOn` to make a step wait until other steps succeed, even steps in another workflow. If a step can't run because something it depends on failed, the diagram marks it with a dashed red border.
+- **Add dependencies:** Use `dependsOn` to make a step wait until other steps succeed, even steps in another workflow. If a step can't run because something it depends on failed, the diagram marks it with a dashed red border.
 - **Start from anywhere:** Run a workflow from the visualizer, or via CodeLens actions above each workflow.
 - **Use Copilot as the entry point:** Ask Copilot to run a workflow in plain English, such as `List all available products in the tool shop and create a cart`.
 - **Review what happened:** Use the execution logs and trace details to understand failures, slow steps, and unexpected results.
@@ -133,7 +133,7 @@ The extension also improves the normal editing experience for Arazzo files.
 ## Try the Examples
 
 Want to see a feature in action? Try our [ready-to-run examples](https://github.com/wso2/arazzo-tools/tree/main/examples/user_examples).
-Open one, click **▶ Try with curl**, and watch it run. 
+Open one, start the Arazzo server, click **▶ Try with curl**, and watch it run. 
 
 ## About Arazzo
 
