@@ -29,6 +29,16 @@ import { navigate, StateMachine } from '../stateMachine';
 import { MACHINE_VIEW } from '@wso2/arazzo-designer-core';
 import { COMMANDS } from '../constants';
 
+// Whether a changed file is the one the visualizer shows. The shown document's URI is stored as a
+// string that other code may spell differently (drive-letter case, an encoded ':'), so compare the
+// file paths, ignoring case on Windows.
+function isSameFile(changed: vscode.Uri, documentUri: string): boolean {
+    const shownPath = documentUri.includes('://') ? vscode.Uri.parse(documentUri).fsPath : documentUri;
+    return process.platform === 'win32'
+        ? changed.fsPath.toLowerCase() === shownPath.toLowerCase()
+        : changed.fsPath === shownPath;
+}
+
 export class VisualizerWebview {
     public static currentPanel: VisualizerWebview | undefined;
     public static workflowPanel: VisualizerWebview | undefined;
@@ -71,6 +81,22 @@ export class VisualizerWebview {
                 console.log('Document saved, refreshing diagram');
             }
         }, extension.context);
+
+        // The save event above fires only for saves made inside VS Code. A file written straight to
+        // disk (by another tool, e.g. an AI agent) sends no save event, so also watch the files
+        // themselves. A VS Code save triggers both, but refreshDiagram is debounced, so it still
+        // redraws once. Some tools replace a file instead of rewriting it, so a create counts too.
+        const refreshIfShownFileChanged = (changed: vscode.Uri) => {
+            const documentUri = StateMachine.context().documentUri;
+            if (documentUri && isSameFile(changed, documentUri)) {
+                refreshDiagram();
+                console.log('Document changed on disk, refreshing diagram');
+            }
+        };
+        const fileWatcher = vscode.workspace.createFileSystemWatcher('**/*.{yaml,yml,json}', false, false, true);
+        fileWatcher.onDidChange(refreshIfShownFileChanged, null, this._disposables);
+        fileWatcher.onDidCreate(refreshIfShownFileChanged, null, this._disposables);
+        this._disposables.push(fileWatcher);
 
         this._panel.onDidChangeViewState((e) => {
             // Enable the Run and Build Project, Open AI Panel commands when the webview is active
