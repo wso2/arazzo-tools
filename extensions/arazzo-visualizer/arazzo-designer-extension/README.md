@@ -42,24 +42,24 @@ The extension adds helpful actions above workflow definitions.
 - **▶ Try with curl:** Execute the workflow directly from the editor and see the result in a terminal. If the workflow has input fields, a panel opens so you can fill them in before running.
 - **▶ Try with AI:** Hand the workflow off to GitHub Copilot and run it through a natural language conversation.
 
-### GitHub Copilot Support
+### AI Support
 
-Arazzo Visualizer works with GitHub Copilot so you can create, change, and run workflows using plain English.
+Arazzo Visualizer works with AI assistants like GitHub Copilot and Claude, so you can create and change workflows using plain English.
 
-Starting from scratch? Open Copilot Chat and ask for the workflow you need:
+Starting from scratch? Ask your assistant for the workflow you need:
 
 > "Create a sample Arazzo file named toolshop.arazzo.yaml with 3 steps using the Toolshop OpenAPI specification below to list all products and create a cart:
 >  https://api.practicesoftwaretesting.com/docs"
 
-Editing an existing file? Ask Copilot for a change:
+Editing an existing file? Ask for a change:
 
 > "Add a retry step if the tool list fetch fails."
 
 > "Add success criteria to the 'create cart' step to check that the status code is 200."
 
-After you save, the visualizer updates to match the latest file.
+The visualizer updates as soon as the file is saved, by you or by the AI assistant.
 
-Copilot can also control the runner engine for you. Ask it to start the server, run a specific workflow, or turn off TLS validation when working with self-signed certificates:
+GitHub Copilot can also control the runner engine for you. Ask it to start the server, run a specific workflow, or turn off TLS validation when working with self-signed certificates:
 
 > "Start the Arazzo server for this file."
 
@@ -67,7 +67,7 @@ Copilot can also control the runner engine for you. Ask it to start the server, 
 
 > "Disable TLS validation and try again."
 
-![Create a workflow with Copilot](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_copilot_demo.gif)
+![Create a workflow with an AI assistant](https://raw.githubusercontent.com/wso2/arazzo-tools/main/extensions/arazzo-visualizer/arazzo-designer-extension/assets/v4_copilot_demo.gif)
 
 ### Run Workflows
 
