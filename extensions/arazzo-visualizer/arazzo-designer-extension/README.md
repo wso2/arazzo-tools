@@ -17,7 +17,7 @@ Now with **Arazzo 1.1.0** support, your workflows can do more than call REST API
 
 1. Install the extension from the VS Code Marketplace.
 2. Open an Arazzo file, such as `.arazzo.yaml`, `.arazzo.yml`, or `.arazzo.json`.
-3. Click the **Arazzo Overview** icon in the editor toolbar, or open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **ArazzoDesigner: Open Arazzo Visualizer**.
+3. Click the **Open Arazzo Overview** icon in the editor toolbar, or open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **Arazzo: Open Arazzo Overview**.
 
 The visualizer opens beside your file and updates as you edit.
 
