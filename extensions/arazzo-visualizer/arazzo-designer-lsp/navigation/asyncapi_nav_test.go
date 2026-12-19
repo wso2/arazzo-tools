@@ -268,3 +268,81 @@ channels:
 		t.Errorf("equivalent spellings should collapse to one entry, got %v", got)
 	}
 }
+
+// A message written as an external `$ref`, the way split AsyncAPI definitions are written: the
+// declaration lives in the other file, and reading it is what keeps the editor from reporting the
+// channel as declaring nothing.
+func TestParseAsyncAPIExternalMessageRef(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "orders.asyncapi.yaml")
+	messages := `UserSignedUp:
+  contentType: text/plain
+  correlationId:
+    location: $message.header#/correlationId
+  payload:
+    type: string
+`
+	if err := os.WriteFile(filepath.Join(dir, "messages.yaml"), []byte(messages), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	content := `asyncapi: 3.0.0
+info:
+  title: Split
+  version: 1.0.0
+channels:
+  signups:
+    address: user/signedup
+    messages:
+      UserSignedUp:
+        $ref: './messages.yaml#/UserSignedUp'
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := ParseOpenAPIFile(utils.PathToURI(path))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(f.Channels) != 1 {
+		t.Fatalf("expected 1 channel, got %d", len(f.Channels))
+	}
+	if got := first(f.Channels[0].ContentTypes); got != "text/plain" {
+		t.Errorf("external $ref: contentType = %q, want text/plain", got)
+	}
+	if got := f.Channels[0].CorrelationLocations; len(got) != 1 || got[0] != "$message.header#/correlationId" {
+		t.Errorf("external $ref: correlation locations = %v, want the declared one", got)
+	}
+}
+
+// A reference to a file that is not there is recorded on the channel, so the editor can name it
+// instead of reporting the channel as declaring nothing.
+func TestParseAsyncAPIUnresolvedExternalRefIsRecorded(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "orders.asyncapi.yaml")
+	content := `asyncapi: 3.0.0
+info:
+  title: Split
+  version: 1.0.0
+channels:
+  signups:
+    address: user/signedup
+    messages:
+      UserSignedUp:
+        $ref: './messages.yaml#/UserSignedUp'
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ParseOpenAPIFile(utils.PathToURI(path))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(f.Channels) != 1 {
+		t.Fatalf("expected 1 channel, got %d", len(f.Channels))
+	}
+	refs := f.Channels[0].UnresolvedRefs
+	if len(refs) != 1 || refs[0] != "./messages.yaml#/UserSignedUp" {
+		t.Errorf("unresolved refs = %v, want the missing reference", refs)
+	}
+}
