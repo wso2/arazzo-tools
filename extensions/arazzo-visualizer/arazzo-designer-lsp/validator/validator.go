@@ -123,6 +123,11 @@ type Validator struct {
 	// resolved=false means the source could not be read (unresolvable path, not indexed yet) and the
 	// check stays quiet rather than claiming a document declares nothing.
 	resolveSourceDeclaresServers func(sd *parser.SourceDescription) (declaresServers bool, resolved bool)
+
+	// resolveStepUnresolvedRefs reports the `$ref`s in a step's channel that could not be followed.
+	// A declaration that sits behind a reference the reader could not reach is not a declaration that
+	// is missing, and the two must not be reported the same way.
+	resolveStepUnresolvedRefs func(step *parser.Step) []string
 }
 
 // NewValidator creates a new Validator
@@ -152,6 +157,26 @@ func (v *Validator) WithStepContentTypeResolver(fn func(step *parser.Step) ([]st
 func (v *Validator) WithStepCorrelationLocationResolver(fn func(step *parser.Step) ([]string, string, bool)) *Validator {
 	v.resolveStepCorrelationLocation = fn
 	return v
+}
+
+// WithStepUnresolvedRefResolver returns the validator configured to resolve, through fn, which
+// `$ref`s in a step's channel could not be followed. Passing nil keeps the messages as they are.
+func (v *Validator) WithStepUnresolvedRefResolver(fn func(step *parser.Step) []string) *Validator {
+	v.resolveStepUnresolvedRefs = fn
+	return v
+}
+
+// unresolvedRefs returns the references in a step's channel that could not be followed, joined for a
+// message, or "" when there are none.
+func (v *Validator) unresolvedRefs(step *parser.Step) string {
+	if v.resolveStepUnresolvedRefs == nil || step == nil {
+		return ""
+	}
+	refs := v.resolveStepUnresolvedRefs(step)
+	if len(refs) == 0 {
+		return ""
+	}
+	return strings.Join(refs, ", ")
 }
 
 // WithSourceAdapterResolver returns the validator configured to resolve whether an AsyncAPI source
@@ -852,6 +877,12 @@ func (v *Validator) validateMessageContentType(step *parser.Step) []ValidationEr
 			if sending {
 				message = fmt.Sprintf("Step '%s': no 'contentType' on the requestBody and the AsyncAPI document declares none for this channel — the message will be serialized as 'application/json'", step.StepID)
 			}
+			if refs := v.unresolvedRefs(step); refs != "" {
+				message = fmt.Sprintf("Step '%s': the channel's message is the reference %s, which could not be resolved, so any contentType it declares is not visible here — an incoming message that carries none itself will be decoded as 'application/json'", step.StepID, refs)
+				if sending {
+					message = fmt.Sprintf("Step '%s': no 'contentType' on the requestBody and the channel's message is the reference %s, which could not be resolved, so any contentType it declares is not visible here — the message will be serialized as 'application/json'", step.StepID, refs)
+				}
+			}
 			return []ValidationError{{
 				Line:     step.LineNumber,
 				Column:   0,
@@ -954,10 +985,14 @@ func (v *Validator) validateCorrelationLocation(step *parser.Step) []ValidationE
 	if source != "" {
 		where = fmt.Sprintf("source '%s'", source)
 	}
+	message := fmt.Sprintf("Step '%s': no correlation id location is declared in %s, so the whole message is searched for the correlationId — a message that merely carries that value elsewhere can match, and the workflow would continue on the wrong one. Consider declaring 'correlationId.location' (e.g. '$message.header#/correlationId') on the channel's message in %s", step.StepID, where, where)
+	if refs := v.unresolvedRefs(step); refs != "" {
+		message = fmt.Sprintf("Step '%s': the channel's message is the reference %s, which could not be resolved, so a correlationId location it declares is not visible here — the whole message is searched for the correlationId, and a message that merely carries that value elsewhere can match. Fix the reference, or declare 'correlationId.location' (e.g. '$message.header#/correlationId') on the channel's message in %s", step.StepID, refs, where)
+	}
 	return []ValidationError{{
 		Line:     step.LineNumber,
 		Column:   0,
-		Message:  fmt.Sprintf("Step '%s': no correlation id location is declared in %s, so the whole message is searched for the correlationId — a message that merely carries that value elsewhere can match, and the workflow would continue on the wrong one. Consider declaring 'correlationId.location' (e.g. '$message.header#/correlationId') on the channel's message in %s", step.StepID, where, where),
+		Message:  message,
 		Severity: "information",
 	}}
 }

@@ -1047,3 +1047,27 @@ func TestAmbiguousChannelContentTypeWarns(t *testing.T) {
 		t.Errorf("a format the channel does not declare should warn, got:%s", dump(errs))
 	}
 }
+
+// A declaration that sits behind an external `$ref` the reader could not follow must not be reported
+// as a declaration that is absent: the message names the reference, so the author fixes the reference
+// rather than adding a duplicate contentType next to one that is already there.
+func TestUnresolvedRefIsNamedInsteadOfReportedAbsent(t *testing.T) {
+	step := "      - stepId: emit\n        channelPath: bus#/channels/orders\n        action: send\n        requestBody:\n          payload:\n            id: \"1\"\n"
+	doc, err := parser.NewParser().Parse(docWith(contentTypeBus, step))
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	ref := "./messages.yaml#/UserSignedUp"
+	v := NewValidator().
+		WithStepActionResolver(func(*parser.Step) (string, bool) { return "send", true }).
+		WithStepContentTypeResolver(func(*parser.Step) ([]string, bool) { return nil, true }).
+		WithStepUnresolvedRefResolver(func(*parser.Step) []string { return []string{ref} })
+
+	errs := v.Validate(doc)
+	if !has(errs, "information", ref) {
+		t.Errorf("the unresolved reference should be named, got:%s", dump(errs))
+	}
+	if has(errs, "information", "declares none for this channel") {
+		t.Errorf("an unreadable reference must not be reported as a document declaring nothing, got:%s", dump(errs))
+	}
+}

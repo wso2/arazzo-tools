@@ -37,6 +37,9 @@ type StepResolvers struct {
 	ContentType           func(step *parser.Step) (declared []string, resolved bool)
 	CorrelationLocation   func(step *parser.Step) (locations []string, source string, resolved bool)
 	SourceDeclaresServers func(sd *parser.SourceDescription) (declaresServers bool, resolved bool)
+	// UnresolvedRefs — the `$ref`s in the step's channel that could not be followed, so a declaration
+	// behind an unreadable reference is reported as such instead of as a declaration that is absent.
+	UnresolvedRefs func(step *parser.Step) []string
 }
 
 // ProvideDiagnostics generates diagnostics for the given content, using resolvers for the facts that
@@ -73,7 +76,8 @@ func (d *DiagnosticsProvider) ProvideDiagnostics(content string, resolvers StepR
 		WithStepActionResolver(resolvers.Action).
 		WithStepContentTypeResolver(resolvers.ContentType).
 		WithStepCorrelationLocationResolver(resolvers.CorrelationLocation).
-		WithSourceAdapterResolver(resolvers.SourceDeclaresServers)
+		WithSourceAdapterResolver(resolvers.SourceDeclaresServers).
+		WithStepUnresolvedRefResolver(resolvers.UnresolvedRefs)
 	validationErrors := v.Validate(doc)
 	// Warn about unknown/misspelled fields the struct-based parser silently ignores
 	validationErrors = append(validationErrors, v.ValidateUnknownFields(content)...)

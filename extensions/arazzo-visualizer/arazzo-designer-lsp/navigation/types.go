@@ -37,6 +37,11 @@ type ChannelInfo struct {
 	// the document declares none — which is what lets the editor tell an author that a receive will
 	// have to search the whole message and can therefore match the wrong one.
 	CorrelationLocations []string
+
+	// UnresolvedRefs are the `$ref`s in this channel's messages that could not be followed, so a
+	// message whose declaration lives in another file that is missing or unreadable is not reported
+	// as declaring nothing: the declaration is there, the reader could not reach it.
+	UnresolvedRefs []string
 }
 
 // OperationInfo contains information about an OpenAPI operation

@@ -3,10 +3,13 @@ package navigation
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/arazzo/lsp/utils"
 	"gopkg.in/yaml.v3"
@@ -46,6 +49,10 @@ func ParseOpenAPIFile(fileURI string) (*OpenAPIFile, error) {
 			return nil, fmt.Errorf("failed to parse file: %w", err)
 		}
 	}
+
+	// The document's own location, recorded the same way the runner's loader records it, so an
+	// external `$ref` can be read relative to the file that carries it.
+	spec["_source_url"] = filePath
 
 	// Extract OpenAPI file metadata. SpecType records what the file ACTUALLY is (from its own
 	// `openapi:`/`asyncapi:` key), which lets callers compare it against the `type` an Arazzo
@@ -129,13 +136,14 @@ func extractChannels(spec map[string]interface{}, fileURI, content string) []*Ch
 	for key, chRaw := range channelsObj {
 		chMap, _ := chRaw.(map[string]interface{})
 		channels = append(channels, &ChannelInfo{
-			Key:         key,
-			Address:     getString(chMap, "address"),
-			FileURI:     fileURI,
-			FileName:    fileName,
-			LineNumber:  findKeyLineNumber(content, key),
+			Key:                  key,
+			Address:              getString(chMap, "address"),
+			FileURI:              fileURI,
+			FileName:             fileName,
+			LineNumber:           findKeyLineNumber(content, key),
 			ContentTypes:         channelContentTypes(spec, chMap, defaultContentType),
 			CorrelationLocations: channelCorrelationLocations(spec, chMap),
+			UnresolvedRefs:       channelUnresolvedRefs(spec, chMap),
 		})
 	}
 	return channels
@@ -227,24 +235,132 @@ func containsMediaType(types []string, contentType string) bool {
 // Anything else — no $ref, an external ref, or one that doesn't resolve — is returned unchanged, so a
 // caller can always read the object it already has.
 func resolveLocalRef(spec, obj map[string]interface{}) map[string]interface{} {
+	resolved, _ := resolveRef(spec, obj)
+	return resolved
+}
+
+// resolveRef follows a `$ref` and reports the reference it could not follow, if any.
+//
+// A local reference ("#/components/messages/x") is resolved in the document itself. An external one
+// ("./messages.yaml#/UserSignedUp") names another document and a pointer inside it, which is how
+// AsyncAPI definitions are split across files; it is read relative to the referring document's own
+// location, recorded as `_source_url` when the file was parsed.
+//
+// When a reference cannot be followed the object is returned unchanged and the reference is returned
+// as the second value, so a caller can say the reference was not resolved rather than report what it
+// names as absent.
+func resolveRef(spec, obj map[string]interface{}) (map[string]interface{}, string) {
 	ref := getString(obj, "$ref")
-	if !strings.HasPrefix(ref, "#/") {
-		return obj
+	if ref == "" {
+		return obj, ""
 	}
-	var current interface{} = spec
-	for _, token := range utils.SplitJSONPointer(strings.TrimPrefix(ref, "#")) {
+	if strings.HasPrefix(ref, "#") {
+		if resolved := followPointer(spec, strings.TrimPrefix(ref, "#")); resolved != nil {
+			return resolved, ""
+		}
+		return obj, ref
+	}
+	target, pointer, _ := strings.Cut(ref, "#")
+	if target == "" {
+		return obj, ref
+	}
+	external := loadReferencedDocument(spec, target)
+	if external == nil {
+		return obj, ref
+	}
+	if pointer == "" {
+		return external, ""
+	}
+	if resolved := followPointer(external, pointer); resolved != nil {
+		return resolved, ""
+	}
+	return obj, ref
+}
+
+// followPointer walks a JSON Pointer from the document root and returns the object it names.
+func followPointer(doc map[string]interface{}, pointer string) map[string]interface{} {
+	var current interface{} = doc
+	for _, token := range utils.SplitJSONPointer(pointer) {
 		m, ok := current.(map[string]interface{})
 		if !ok {
-			return obj
+			return nil
 		}
 		if current, ok = m[token]; !ok {
-			return obj
+			return nil
 		}
 	}
-	if resolved, ok := current.(map[string]interface{}); ok {
-		return resolved
+	resolved, _ := current.(map[string]interface{})
+	return resolved
+}
+
+// loadReferencedDocument reads the document an external `$ref` names: from disk relative to the
+// referring document, or over HTTP when the reference is an absolute URL.
+func loadReferencedDocument(spec map[string]interface{}, target string) map[string]interface{} {
+	var data []byte
+	switch {
+	case strings.HasPrefix(target, "http://"), strings.HasPrefix(target, "https://"):
+		client := &http.Client{Timeout: 30 * time.Second}
+		resp, err := client.Get(target)
+		if err != nil {
+			return nil
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil
+		}
+		if data, err = io.ReadAll(resp.Body); err != nil {
+			return nil
+		}
+	default:
+		path := target
+		if base := getString(spec, "_source_url"); base != "" && !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+			path = filepath.Join(filepath.Dir(base), target)
+		}
+		var err error
+		if data, err = os.ReadFile(path); err != nil {
+			return nil
+		}
 	}
-	return obj
+	var parsed map[string]interface{}
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		return nil
+	}
+	return parsed
+}
+
+// channelUnresolvedRefs lists the `$ref`s in a channel's messages, and in their Correlation ID
+// Objects, that could not be followed. A message declared in another file that is missing or
+// unreadable is the case this exists for: without it the channel looks like it declares nothing.
+func channelUnresolvedRefs(spec, channel map[string]interface{}) []string {
+	messages, _ := channel["messages"].(map[string]interface{})
+	names := make([]string, 0, len(messages))
+	for name := range messages {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var refs []string
+	add := func(ref string) {
+		if ref == "" || containsExact(refs, ref) {
+			return
+		}
+		refs = append(refs, ref)
+	}
+	for _, name := range names {
+		message, unresolved := resolveRef(spec, asMap(messages[name]))
+		add(unresolved)
+		_, unresolved = resolveRef(spec, asMap(message["correlationId"]))
+		add(unresolved)
+	}
+	return refs
+}
+
+// asMap returns v as a map, or an empty map when it is not one.
+func asMap(v interface{}) map[string]interface{} {
+	if m, ok := v.(map[string]interface{}); ok {
+		return m
+	}
+	return map[string]interface{}{}
 }
 
 // operationChannelKey follows an AsyncAPI operation's `channel.$ref` (e.g. "#/channels/orders") to the

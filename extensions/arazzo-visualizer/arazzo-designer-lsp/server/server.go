@@ -363,6 +363,9 @@ func (s *Server) provideDiagnostics(ctx context.Context, uri protocol.DocumentUR
 		SourceDeclaresServers: func(sd *parser.SourceDescription) (bool, bool) {
 			return s.resolveSourceDeclaresServers(uri, content, sd)
 		},
+		UnresolvedRefs: func(step *parser.Step) []string {
+			return s.resolveStepUnresolvedRefs(uri, content, step)
+		},
 	}
 
 	// First, explicitly clear old diagnostics by publishing an empty array

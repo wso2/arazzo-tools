@@ -406,6 +406,45 @@ func (s *Server) resolveStepMessageContentType(uri protocol.DocumentURI, content
 	return ch.ContentTypes, true
 }
 
+// resolveStepUnresolvedRefs reports the `$ref`s in the channel a step targets that could not be
+// followed. Resolution follows the same path as resolveStepMessageContentType, including
+// ensureSourcesIndexed, so the validator can tell a declaration that is absent from one that sits
+// behind a reference the reader could not reach.
+func (s *Server) resolveStepUnresolvedRefs(uri protocol.DocumentURI, content string, step *parser.Step) []string {
+	if step == nil {
+		return nil
+	}
+	sources := s.ensureSourcesIndexed(uri, content)
+	if len(sources) == 0 {
+		return nil
+	}
+
+	if step.ChannelPath != "" {
+		if ch, found := s.lookupChannelInSources(sources, step.ChannelPath); found && ch != nil {
+			return ch.UnresolvedRefs
+		}
+		return nil
+	}
+
+	var op *navigation.OperationInfo
+	var found bool
+	switch {
+	case step.OperationID != "":
+		op, found = s.lookupOperationInSources(sources, step.OperationID)
+	case step.OperationPath != "":
+		op, found = s.lookupOperationByPath(sources, step.OperationPath)
+	default:
+		return nil
+	}
+	if !found || op == nil || op.ChannelKey == "" {
+		return nil
+	}
+	if ch, ok := s.operationIndex.LookupChannelInFile(op.FileURI, op.ChannelKey); ok && ch != nil {
+		return ch.UnresolvedRefs
+	}
+	return nil
+}
+
 // resolveStepCorrelationLocation reports where the AsyncAPI document says the correlation id lives for
 // the channel a step targets, plus the name to point the author at. Resolution follows exactly the same
 // path as resolveStepMessageContentType — including ensureSourcesIndexed, without which this races the
