@@ -6,10 +6,16 @@
 package executor
 
 import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/wso2/arazzo-designer-cli/internal/evaluator"
+	"gopkg.in/yaml.v3"
 )
 
 // AsyncInfo describes a resolved AsyncAPI target for a step.
@@ -19,6 +25,9 @@ type AsyncInfo struct {
 	ChannelAddress string                 // the channel's `address` (broker-side name, e.g. "orders/new")
 	Channel        map[string]interface{} // the channel object
 	OperationID    string                 // the operation key (when resolved via operationId)
+	// unresolvedRefs holds the `$ref`s met while reading this target that could not be followed.
+	// See UnresolvedRefs.
+	unresolvedRefs []string
 	Operation      map[string]interface{} // the operation object (when resolved via operationId)
 	Action         string                 // the operation's declared action ("send"/"receive"), if known
 
@@ -203,14 +212,96 @@ func attachOperationChannel(info *AsyncInfo, spec, op map[string]interface{}) {
 // external/URL ref, or a ref that doesn't resolve — is returned unchanged, so a caller can always read
 // the object it already has.
 func resolveLocalRef(doc, obj map[string]interface{}) map[string]interface{} {
+	resolved, _ := resolveRef(doc, obj)
+	return resolved
+}
+
+// resolveRef follows a `$ref` and reports the reference it could not follow, if any.
+//
+// A local reference ("#/components/messages/x") is resolved in the document itself. An external one
+// ("./messages.yaml#/UserSignedUp", "../shared/msgs.yaml#/Order", "https://example.com/m.yaml#/Order")
+// names another document and a pointer inside it, which is how AsyncAPI definitions are split across
+// files. The other document is read relative to the referring document's own location, which the
+// loader records on every source document as `_source_url`.
+//
+// When a reference cannot be followed the object is returned unchanged and the reference is returned
+// as the second value, so a caller can say the reference was not resolved rather than report the
+// content it names as absent.
+func resolveRef(doc, obj map[string]interface{}) (map[string]interface{}, string) {
 	ref, ok := obj["$ref"].(string)
-	if !ok || !strings.HasPrefix(ref, "#") {
-		return obj
+	if !ok || ref == "" {
+		return obj, ""
 	}
-	if resolved := toMap(evaluator.ResolveJSONPointer(doc, strings.TrimPrefix(ref, "#"))); resolved != nil {
-		return resolved
+	if strings.HasPrefix(ref, "#") {
+		if resolved := toMap(evaluator.ResolveJSONPointer(doc, strings.TrimPrefix(ref, "#"))); resolved != nil {
+			return resolved, ""
+		}
+		return obj, ref
 	}
-	return obj
+	target, pointer := splitExternalRef(ref)
+	if target == "" {
+		return obj, ref
+	}
+	external, ok := loadReferencedDocument(doc, target)
+	if !ok {
+		return obj, ref
+	}
+	if pointer == "" {
+		return external, ""
+	}
+	if resolved := toMap(evaluator.ResolveJSONPointer(external, pointer)); resolved != nil {
+		return resolved, ""
+	}
+	return obj, ref
+}
+
+// splitExternalRef splits "./messages.yaml#/UserSignedUp" into its document and its JSON Pointer.
+func splitExternalRef(ref string) (string, string) {
+	target, pointer, _ := strings.Cut(ref, "#")
+	if target == "" {
+		return "", ""
+	}
+	return target, pointer
+}
+
+// loadReferencedDocument reads the document an external `$ref` names: from disk relative to the
+// referring document, or over HTTP when the reference is an absolute URL.
+func loadReferencedDocument(doc map[string]interface{}, target string) (map[string]interface{}, bool) {
+	var data []byte
+	var err error
+	switch {
+	case strings.HasPrefix(target, "http://"), strings.HasPrefix(target, "https://"):
+		client := &http.Client{Timeout: 30 * time.Second}
+		var resp *http.Response
+		if resp, err = client.Get(target); err != nil {
+			return nil, false
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, false
+		}
+		if data, err = io.ReadAll(resp.Body); err != nil {
+			return nil, false
+		}
+	default:
+		base, _ := doc["_source_url"].(string)
+		path := target
+		if base != "" && !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+			path = filepath.Join(filepath.Dir(base), target)
+		}
+		if data, err = os.ReadFile(path); err != nil {
+			return nil, false
+		}
+	}
+	var parsed interface{}
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		return nil, false
+	}
+	loaded := toMap(parsed)
+	if loaded == nil {
+		return nil, false
+	}
+	return loaded, true
 }
 
 // DeclaredContentType returns the content type the AsyncAPI document declares for this target, or ""
@@ -255,7 +346,8 @@ func (info *AsyncInfo) DeclaredContentTypes() []string {
 
 	var types []string
 	for _, name := range names {
-		message := resolveLocalRef(info.Doc, toMap(messages[name]))
+		message, unresolved := resolveRef(info.Doc, toMap(messages[name]))
+		info.recordUnresolved(unresolved)
 		ct, ok := message["contentType"].(string)
 		ct = strings.TrimSpace(ct)
 		if !ok || ct == "" || containsMediaType(types, ct) {
@@ -314,8 +406,10 @@ func (info *AsyncInfo) DeclaredCorrelationLocations() []string {
 
 	var locations []string
 	for _, name := range names {
-		message := resolveLocalRef(info.Doc, toMap(messages[name]))
-		correlation := resolveLocalRef(info.Doc, toMap(message["correlationId"]))
+		message, unresolved := resolveRef(info.Doc, toMap(messages[name]))
+		info.recordUnresolved(unresolved)
+		correlation, unresolved := resolveRef(info.Doc, toMap(message["correlationId"]))
+		info.recordUnresolved(unresolved)
 		location, _ := correlation["location"].(string)
 		location = strings.TrimSpace(location)
 		if location == "" || containsExact(locations, location) {
@@ -324,6 +418,31 @@ func (info *AsyncInfo) DeclaredCorrelationLocations() []string {
 		locations = append(locations, location)
 	}
 	return locations
+}
+
+// UnresolvedRefs lists the `$ref`s met while reading this target that could not be followed, in the
+// order they were first met. A caller that falls back because the channel declares no contentType or
+// no correlationId location can say whether the document does not declare one or whether the
+// declaration sits behind a reference that could not be read - reporting the second as the first is
+// the false negative this list exists to prevent.
+func (info *AsyncInfo) UnresolvedRefs() []string {
+	if info == nil {
+		return nil
+	}
+	return append([]string(nil), info.unresolvedRefs...)
+}
+
+// recordUnresolved adds ref to the unresolved list, once.
+func (info *AsyncInfo) recordUnresolved(ref string) {
+	if ref == "" || info == nil {
+		return
+	}
+	for _, seen := range info.unresolvedRefs {
+		if seen == ref {
+			return
+		}
+	}
+	info.unresolvedRefs = append(info.unresolvedRefs, ref)
 }
 
 // containsExact reports whether values already holds s. Unlike containsMediaType there is no

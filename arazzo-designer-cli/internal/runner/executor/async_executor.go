@@ -582,6 +582,14 @@ func (se *StepExecutor) resolveCorrelation(correlationID string, info *AsyncInfo
 
 	locations := info.DeclaredCorrelationLocations()
 	if len(locations) == 0 {
+		// A location the document does declare can still be invisible here when the message is an
+		// external `$ref` that could not be read, and that is a different fault from the document
+		// declaring none: say which one it is rather than reporting the declaration as absent.
+		if refs := info.UnresolvedRefs(); len(refs) > 0 {
+			log.Printf("Warning: step %s: channel %q has no correlationId location that could be read, because the message's reference %s could not be resolved - the whole message is searched for %q, which can match a message that merely contains that value elsewhere",
+				stepID, channel, strings.Join(refs, ", "), correlationID)
+			return Correlation{ID: correlationID}
+		}
 		log.Printf("Warning: step %s: the AsyncAPI document declares no correlationId location for channel %q, so the whole message is searched for %q - a message that merely contains that value elsewhere can match; declare 'correlationId.location' on the channel's message to match precisely",
 			stepID, channel, correlationID)
 		return Correlation{ID: correlationID}
